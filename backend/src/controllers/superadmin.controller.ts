@@ -494,6 +494,7 @@ export const listAllDevices = async (_req: Request, res: Response): Promise<void
     const formatted = devices.map((d: any) => {
       const isOnline = d.lastPingAt && d.lastPingAt > threeMinutesAgo;
       return {
+        _id: d._id,
         id: d._id,
         merchant: d.merchantId,
         deviceName: d.deviceName,

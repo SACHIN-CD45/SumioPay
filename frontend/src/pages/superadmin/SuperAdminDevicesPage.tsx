@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 
 interface DeviceRow {
-  _id: string;
+  _id?: string;
+  id?: string;
   merchant?: {
     _id: string;
     businessName?: string;
@@ -58,15 +59,17 @@ export const SuperAdminDevicesPage: React.FC = () => {
   }, []);
 
   const handleRevokeDevice = async (device: DeviceRow) => {
+    const targetId = device._id || device.id;
+    if (!targetId) return;
     if (!window.confirm(`Force disconnect & remove listener device "${device.deviceName}"?`)) {
       return;
     }
-    setRevokingId(device._id);
+    setRevokingId(targetId);
     setError(null);
     try {
-      const res = await adminApi.delete(`/devices/${device._id}`);
+      const res = await adminApi.delete(`/devices/${targetId}`);
       if (res.data?.success) {
-        setDevices((prev) => prev.filter((d) => d._id !== device._id));
+        setDevices((prev) => prev.filter((d) => (d._id || d.id) !== targetId));
       }
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Failed to revoke device');
@@ -195,8 +198,10 @@ export const SuperAdminDevicesPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((d) => (
-                  <tr key={d._id} className="hover:bg-slate-800/35 transition">
+                filtered.map((d) => {
+                  const rowId = d._id || d.id || d.deviceName;
+                  return (
+                  <tr key={rowId} className="hover:bg-slate-800/35 transition">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
                         <Smartphone className="w-4 h-4 text-amber-400 shrink-0" />
@@ -247,15 +252,16 @@ export const SuperAdminDevicesPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRevokeDevice(d)}
-                        disabled={revokingId === d._id}
+                        disabled={revokingId === rowId}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/25 text-[11px] font-bold transition disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>{revokingId === d._id ? 'Revoking...' : 'Revoke'}</span>
+                        <span>{revokingId === rowId ? 'Revoking...' : 'Revoke'}</span>
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
