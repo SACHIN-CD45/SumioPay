@@ -19,6 +19,13 @@ import { dispatchMerchantWebhook } from '../utils/hmacSigner';
 import { sanitizeSafeUrl } from '../utils/checkoutBranding';
 import { escapeRegex, getClientIp } from '../utils/securityGuards';
 import {
+  generateTotpSecret,
+  verifyTotpToken,
+  buildOtpAuthUri,
+  generateBackupCodes,
+  consumeBackupCode,
+} from '../utils/totp';
+import {
   PLATFORM_SUBSCRIPTION_METADATA_TYPE,
   getSubscriptionPlanCatalog,
   resolvePlatformCollectorMerchant,
@@ -54,6 +61,29 @@ export const superadminLogin = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    if (admin.twoFactorEnabled && admin.twoFactorSecret) {
+      const code = String(req.body?.totpCode || '').trim();
+      if (!code) {
+        res.status(200).json({
+          success: false,
+          code: 'TWO_FACTOR_REQUIRED',
+          twoFactorRequired: true,
+          message: 'Enter your 6-digit SuperAdmin Authenticator 2FA code or a backup code.',
+        });
+        return;
+      }
+      const totpOk = verifyTotpToken(admin.twoFactorSecret, code);
+      if (!totpOk) {
+        const backupRes = consumeBackupCode(admin.twoFactorBackupHashes, code);
+        if (!backupRes.matched) {
+          res.status(401).json({ success: false, message: 'Invalid 2FA authenticator or backup code.' });
+          return;
+        }
+        admin.twoFactorBackupHashes = backupRes.remainingHashes;
+        await admin.save();
+      }
+    }
+
     const token = jwt.sign(
       { id: admin._id, email: admin.email, role: 'SUPERADMIN', tokenType: 'ACCESS' },
       config.jwt.accessSecret,
@@ -81,8 +111,126 @@ export const superadminLogin = async (req: Request, res: Response): Promise<void
         id: admin._id,
         email: admin.email,
         name: admin.name,
+        twoFactorEnabled: Boolean(admin.twoFactorEnabled),
       },
     });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getSuperAdminTwoFactorStatus = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const reqAdmin = (req as any).superAdmin || (req as any).superadmin;
+    const adminId = reqAdmin?._id?.toString() || reqAdmin?.id;
+    const admin = await SuperAdmin.findById(adminId).select('email twoFactorEnabled twoFactorBackupHashes');
+    if (!admin) {
+      res.status(404).json({ success: false, message: 'SuperAdmin not found' });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      data: {
+        twoFactorEnabled: Boolean(admin.twoFactorEnabled),
+        backupCodesRemaining: Array.isArray(admin.twoFactorBackupHashes) ? admin.twoFactorBackupHashes.length : 0,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const setupSuperAdminTwoFactor = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const reqAdmin = (req as any).superAdmin || (req as any).superadmin;
+    const adminId = reqAdmin?._id?.toString() || reqAdmin?.id;
+    const admin = await SuperAdmin.findById(adminId);
+    if (!admin) {
+      res.status(404).json({ success: false, message: 'SuperAdmin not found' });
+      return;
+    }
+    const secret = generateTotpSecret();
+    const setupToken = jwt.sign(
+      { id: admin._id.toString(), secret, purpose: 'SUPERADMIN_2FA_SETUP' },
+      config.jwt.accessSecret,
+      { expiresIn: '10m', issuer: config.jwt.issuer, audience: config.jwt.audience }
+    );
+    res.status(200).json({
+      success: true,
+      data: {
+        secret,
+        otpauthUri: buildOtpAuthUri({ secret, email: admin.email, issuer: 'SumioPay Admin' }),
+        setupToken,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const enableSuperAdminTwoFactor = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const reqAdmin = (req as any).superAdmin || (req as any).superadmin;
+    const adminId = reqAdmin?._id?.toString() || reqAdmin?.id;
+    const { setupToken, code } = req.body;
+    const decoded: any = jwt.verify(String(setupToken || ''), config.jwt.accessSecret, {
+      issuer: config.jwt.issuer,
+      audience: config.jwt.audience,
+    });
+    if (decoded?.purpose !== 'SUPERADMIN_2FA_SETUP' || decoded?.id !== adminId) {
+      res.status(400).json({ success: false, message: 'Invalid or expired 2FA setup token' });
+      return;
+    }
+    if (!verifyTotpToken(decoded.secret, String(code || ''))) {
+      res.status(400).json({ success: false, message: 'Invalid 6-digit code. Check your phone clock & retry.' });
+      return;
+    }
+    const { plainCodes, hashedCodes } = generateBackupCodes(8);
+    await SuperAdmin.findByIdAndUpdate(adminId, {
+      $set: {
+        twoFactorEnabled: true,
+        twoFactorSecret: decoded.secret,
+        twoFactorBackupHashes: hashedCodes,
+      },
+    });
+    res.status(200).json({
+      success: true,
+      message: 'SuperAdmin 2FA enabled!',
+      data: { backupCodes: plainCodes },
+    });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message || '2FA setup failed' });
+  }
+};
+
+export const disableSuperAdminTwoFactor = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const reqAdmin = (req as any).superAdmin || (req as any).superadmin;
+    const adminId = reqAdmin?._id?.toString() || reqAdmin?.id;
+    const { password, code } = req.body;
+    const admin = await SuperAdmin.findById(adminId);
+    if (!admin) {
+      res.status(404).json({ success: false, message: 'SuperAdmin not found' });
+      return;
+    }
+    if (!(await admin.comparePassword(String(password || '')))) {
+      res.status(401).json({ success: false, message: 'Incorrect SuperAdmin password' });
+      return;
+    }
+    if (admin.twoFactorEnabled && admin.twoFactorSecret) {
+      const ok =
+        verifyTotpToken(admin.twoFactorSecret, String(code || '')) ||
+        consumeBackupCode(admin.twoFactorBackupHashes, String(code || '')).matched;
+      if (!ok) {
+        res.status(400).json({ success: false, message: 'Valid 2FA or backup code is required to disable 2FA' });
+        return;
+      }
+    }
+    admin.twoFactorEnabled = false;
+    admin.twoFactorSecret = '';
+    admin.twoFactorBackupHashes = [];
+    await admin.save();
+    res.status(200).json({ success: true, message: 'SuperAdmin 2FA disabled.' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }

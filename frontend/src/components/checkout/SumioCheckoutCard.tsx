@@ -528,30 +528,41 @@ export const SumioCheckoutCard: React.FC<SumioCheckoutCardProps> = ({
                           </p>
                           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
                             {[
-                              { name: 'GPay', bg: 'bg-blue-50 text-blue-700 border-blue-200' },
-                              { name: 'PhonePe', bg: 'bg-purple-50 text-purple-700 border-purple-200' },
-                              { name: 'Paytm', bg: 'bg-sky-50 text-sky-700 border-sky-200' },
-                              { name: 'BHIM', bg: 'bg-orange-50 text-orange-700 border-orange-200' },
-                              { name: 'CRED', bg: 'bg-slate-900 text-white border-slate-800' },
+                              { name: 'GPay', href: upiQuery ? `tez://upi/pay?${upiQuery}` : upiValue, bg: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' },
+                              { name: 'PhonePe', href: upiQuery ? `phonepe://pay?${upiQuery}` : upiValue, bg: 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100' },
+                              { name: 'Paytm', href: upiQuery ? `paytmmp://pay?${upiQuery}` : upiValue, bg: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100' },
+                              { name: 'BHIM', href: upiQuery ? `bhim://upi/pay?${upiQuery}` : upiValue, bg: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100' },
+                              { name: 'CRED', href: upiValue, bg: 'bg-slate-900 text-white border-slate-800 hover:bg-slate-800' },
                             ].map((app) => (
-                              <span
+                              <a
                                 key={app.name}
-                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${app.bg}`}
+                                href={app.href}
+                                aria-label={`Pay with ${app.name}`}
+                                className={`px-2.5 py-1 rounded-full border text-[10px] font-bold transition ${app.bg}`}
                               >
                                 {app.name}
-                              </span>
+                              </a>
                             ))}
                           </div>
 
-                          <div className="sm:hidden pt-1 flex justify-center">
-                            <a
-                              href={upiValue}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
-                            >
-                              <Smartphone className="w-3.5 h-3.5" />
-                              <span>Pay with UPI App</span>
-                              <ExternalLink className="w-3 h-3 opacity-75" />
-                            </a>
+                          <div className="sm:hidden pt-1 space-y-2">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {[
+                                { name: 'Google Pay', href: upiQuery ? `tez://upi/pay?${upiQuery}` : upiValue, cls: 'bg-blue-600 text-white' },
+                                { name: 'PhonePe', href: upiQuery ? `phonepe://pay?${upiQuery}` : upiValue, cls: 'bg-purple-600 text-white' },
+                                { name: 'Paytm', href: upiQuery ? `paytmmp://pay?${upiQuery}` : upiValue, cls: 'bg-sky-600 text-white' },
+                                { name: 'BHIM / Any', href: upiQuery ? `bhim://upi/pay?${upiQuery}` : upiValue, cls: 'bg-slate-900 text-white' },
+                              ].map((mApp) => (
+                                <a
+                                  key={mApp.name}
+                                  href={mApp.href}
+                                  className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-[11px] font-bold min-h-[38px] ${mApp.cls}`}
+                                >
+                                  <span>{mApp.name}</span>
+                                  <ExternalLink className="w-3 h-3 opacity-80" aria-hidden="true" />
+                                </a>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -575,6 +586,7 @@ export const SumioCheckoutCard: React.FC<SumioCheckoutCardProps> = ({
                           { label: 'Google Pay', href: upiQuery ? `tez://upi/pay?${upiQuery}` : upiValue },
                           { label: 'PhonePe', href: upiQuery ? `phonepe://pay?${upiQuery}` : upiValue },
                           { label: 'Paytm', href: upiQuery ? `paytmmp://pay?${upiQuery}` : upiValue },
+                          { label: 'BHIM UPI', href: upiQuery ? `bhim://upi/pay?${upiQuery}` : upiValue },
                           { label: 'Other UPI Apps', href: upiValue },
                         ].map((app) => (
                           <a

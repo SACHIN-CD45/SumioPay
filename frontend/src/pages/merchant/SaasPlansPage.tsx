@@ -29,6 +29,7 @@ export const SaasPlansPage: React.FC = () => {
   const [priceInr, setPriceInr] = useState('499');
   const [durationDays, setDurationDays] = useState('30');
   const [trialDays, setTrialDays] = useState('3');
+  const [maxDevices, setMaxDevices] = useState('1');
   const [description, setDescription] = useState('');
   const [returnUrl, setReturnUrl] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
@@ -79,6 +80,7 @@ export const SaasPlansPage: React.FC = () => {
         priceInr: Number(priceInr),
         durationDays: Number(durationDays),
         trialDays: Number(trialDays || 0),
+        maxDevices: Math.min(50, Math.max(1, Number(maxDevices || 1))),
         description: description.trim(),
         returnUrl: returnUrl.trim(),
       });
@@ -118,12 +120,22 @@ async function requireCustomerSubscription(req, res, next) {
   );
   const { data } = await r.json();
   if (!data?.active) {
-    // Generate hosted SumioPay checkout in 1 call if expired:
     return res.status(402).json({ code: 'SUBSCRIPTION_REQUIRED', renewalRequired: true });
   }
   req.saasSubscription = data;
   next();
-}`;
+}
+
+// Desktop / Lab PC Software License Key + Machine Binding (POST /api/v1/entitlements/verify-license)
+const licenseCheck = await fetch('https://apipay.sumiotech.in/api/v1/entitlements/verify-license', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'x-api-key': '${merchant?.apiKey || 'sp_live_YOUR_API_KEY'}' },
+  body: JSON.stringify({
+    licenseKey: 'SUMIO-XXXX-XXXX-XXXX-XXXX',
+    deviceId: 'MACHINE-MAC-OR-UUID',
+    deviceName: 'Main Lab Reception PC',
+  }),
+});`;
 
   return (
     <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-8">
@@ -182,7 +194,9 @@ async function requireCustomerSubscription(req, res, next) {
               </div>
               <div className="text-right">
                 <div className="text-2xl font-black font-mono text-slate-900">₹{p.priceInr}</div>
-                <div className="text-[10px] text-slate-500">{p.durationDays} Days Access</div>
+                <div className="text-[10px] text-slate-500">
+                  {p.durationDays} Days &bull; {p.maxDevices || 1} Device{(p.maxDevices || 1) > 1 ? 's' : ''}
+                </div>
               </div>
             </div>
             {p.trialDays > 0 && (
@@ -259,12 +273,13 @@ async function requireCustomerSubscription(req, res, next) {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
               <tr>
-                <th className="py-3 px-4 font-semibold">Customer User ID</th>
-                <th className="py-3 px-4 font-semibold">Plan</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold">Days Left</th>
-                <th className="py-3 px-4 font-semibold">Expires At</th>
-                <th className="py-3 px-4 font-semibold">Last UTR / Order</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Customer User ID</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Plan</th>
+                <th scope="col" className="py-3 px-4 font-semibold">License Key &amp; Bound Devices</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Status</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Days Left</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Expires At</th>
+                <th scope="col" className="py-3 px-4 font-semibold">Last UTR / Order</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -275,6 +290,56 @@ async function requireCustomerSubscription(req, res, next) {
                     {c.customerEmail && <div className="text-[10px] text-slate-400">{c.customerEmail}</div>}
                   </td>
                   <td className="py-3 px-4 font-bold">{c.planName}</td>
+                  <td className="py-3 px-4 space-y-1.5">
+                    {c.licenseKey ? (
+                      <div className="flex items-center gap-1.5">
+                        <code className="font-mono text-[11px] font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
+                          {c.licenseKey}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyText(c.licenseKey, `lic_${c._id}`)}
+                          aria-label={`Copy license key for ${c.customerUserId}`}
+                          className="p-1 rounded hover:bg-slate-100 text-slate-600"
+                        >
+                          {copiedKey === `lic_${c._id}` ? (
+                            <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3 h-3" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">No license key</span>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        ({Array.isArray(c.boundDevices) ? c.boundDevices.length : 0}/{c.maxDevices || 1} machines)
+                      </span>
+                      {Array.isArray(c.boundDevices) &&
+                        c.boundDevices.map((d: any) => (
+                          <span
+                            key={d.deviceId}
+                            className="inline-flex items-center gap-1 text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-slate-700"
+                          >
+                            <span className="max-w-[95px] truncate">{d.deviceName || d.deviceId}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.delete(
+                                  `/saas-plans/customers/${c._id}/devices/${encodeURIComponent(d.deviceId)}`
+                                );
+                                fetchAll();
+                              }}
+                              aria-label={`Unbind device ${d.deviceName || d.deviceId}`}
+                              className="text-rose-600 hover:text-rose-800 font-bold"
+                            >
+                              &times;
+                            </button>
+                          </span>
+                        ))}
+                    </div>
+                  </td>
                   <td className="py-3 px-4">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -330,7 +395,7 @@ async function requireCustomerSubscription(req, res, next) {
               <label htmlFor="sp-name" className="block font-bold text-slate-700 mb-1">Plan Name</label>
               <input id="sp-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200" />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div>
                 <label htmlFor="sp-price" className="block font-bold text-slate-700 mb-1">Price (₹)</label>
                 <input id="sp-price" type="number" min={1} required value={priceInr} onChange={(e) => setPriceInr(e.target.value)} className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
@@ -342,6 +407,10 @@ async function requireCustomerSubscription(req, res, next) {
               <div>
                 <label htmlFor="sp-trial" className="block font-bold text-slate-700 mb-1">Trial Days</label>
                 <input id="sp-trial" type="number" min={0} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+              </div>
+              <div>
+                <label htmlFor="sp-devices" className="block font-bold text-slate-700 mb-1">Max PCs</label>
+                <input id="sp-devices" type="number" min={1} max={50} value={maxDevices} onChange={(e) => setMaxDevices(e.target.value)} className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
               </div>
             </div>
             <div>

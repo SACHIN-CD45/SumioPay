@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../lib/api';
-import { ShieldCheck, Lock, Mail, ArrowRight, Loader2 } from 'lucide-react';
+import { Loader2, KeyRound } from 'lucide-react';
 import { SeoHead } from '../../components/SeoHead';
 
 export const SuperAdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,10 +19,17 @@ export const SuperAdminLoginPage: React.FC = () => {
     setError(null);
 
     try {
-      const res = await adminApi.post('/login', { email, password });
+      const res = await adminApi.post('/login', {
+        email,
+        password,
+        ...(totpRequired && totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+      });
       if (res.data.success) {
         localStorage.setItem('sumiopay_superadmin_token', res.data.token);
         navigate('/superadmin/dashboard');
+      } else if (res.data.twoFactorRequired || res.data.code === 'TWO_FACTOR_REQUIRED') {
+        setTotpRequired(true);
+        setError(res.data.message || 'Enter your 6-digit SuperAdmin Authenticator code.');
       } else {
         setError(res.data.message || 'Login failed');
       }
@@ -46,16 +55,20 @@ export const SuperAdminLoginPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
             {error}
           </div>
         )}
 
         <form onSubmit={handleLogin} className="space-y-4 text-xs">
           <div>
-            <label className="block text-slate-700 font-semibold mb-1">SuperAdmin Email</label>
+            <label htmlFor="sa-email" className="block text-slate-700 font-semibold mb-1">SuperAdmin Email</label>
             <input
+              id="sa-email"
+              name="email"
               type="email"
+              autoComplete="username"
+              spellCheck={false}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -64,9 +77,12 @@ export const SuperAdminLoginPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1">Password</label>
+            <label htmlFor="sa-password" className="block text-slate-700 font-semibold mb-1">Password</label>
             <input
+              id="sa-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -74,12 +90,34 @@ export const SuperAdminLoginPage: React.FC = () => {
             />
           </div>
 
+          {totpRequired && (
+            <div>
+              <label htmlFor="sa-totp" className="block text-amber-800 font-bold mb-1 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                Authenticator 2FA or Backup Code *
+              </label>
+              <input
+                id="sa-totp"
+                name="totpCode"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                autoFocus
+                placeholder="123456 or ABCD-1234"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                className="w-full bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5 font-mono text-slate-900 focus:outline-none focus:border-amber-600 shadow-subtle"
+              />
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2"
+            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 min-h-[42px]"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Enter SuperAdmin'}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : totpRequired ? 'Verify 2FA & Sign In' : 'Sign In to SuperAdmin'}
           </button>
         </form>
       </div>

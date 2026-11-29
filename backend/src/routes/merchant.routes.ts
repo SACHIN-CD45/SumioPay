@@ -30,6 +30,11 @@ import {
   submitKyc,
   exportReport,
   testTelegramAlert,
+  testWebhookChannelAlert,
+  setupMerchantTwoFactor,
+  enableMerchantTwoFactor,
+  disableMerchantTwoFactor,
+  getMerchantReferrals,
   refreshMerchantToken,
   logoutMerchant,
   logoutAllDevices,
@@ -48,9 +53,13 @@ router.post('/login', loginMerchant);
 router.post('/refresh-token', refreshMerchantToken);
 router.post('/logout', logoutMerchant);
 
-// Always accessible for authenticated merchant (profile read for navbar + plan reactivation)
+// Always accessible for authenticated merchant (profile read for navbar + plan reactivation + 2FA security + referrals)
 router.post('/logout-all', requireMerchantAuth, logoutAllDevices);
 router.get('/profile', requireMerchantAuth, getMerchantProfile);
+router.post('/2fa/setup', requireMerchantAuth, setupMerchantTwoFactor);
+router.post('/2fa/enable', requireMerchantAuth, enableMerchantTwoFactor);
+router.post('/2fa/disable', requireMerchantAuth, disableMerchantTwoFactor);
+router.get('/referrals', requireMerchantAuth, getMerchantReferrals);
 router.get('/subscription', requireMerchantAuth, getSubscription);
 router.post('/subscription/plan', requireMerchantAuth, changePlan);
 router.post('/subscription/checkout', requireMerchantAuth, initiateSubscriptionCheckout);
@@ -85,5 +94,6 @@ router.post('/kyc', requireMerchantAuth, requireActiveSubscription, submitKyc);
 // Financial Reports export & Reliability alerts
 router.get('/reports/export', requireMerchantAuth, requireActiveSubscription, exportReport);
 router.post('/reliability/test-telegram', requireMerchantAuth, requireActiveSubscription, testTelegramAlert);
+router.post('/reliability/test-webhook-alert', requireMerchantAuth, requireActiveSubscription, testWebhookChannelAlert);
 
 export default router;

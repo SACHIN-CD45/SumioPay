@@ -4,7 +4,11 @@ import { CustomerEntitlement } from '../../models/customerEntitlement.model';
 import { requireMerchantAuth, AuthenticatedRequest } from '../../middleware/auth.middleware';
 import { ApiKeyRequest, requireApiKeyOrMerchantAuth } from '../../middleware/apiKey.middleware';
 import { requireActiveSubscription } from '../../middleware/subscription.middleware';
-import { checkOrProvisionCustomerEntitlement } from '../../services/saasEntitlement.service';
+import {
+  checkOrProvisionCustomerEntitlement,
+  generateLicenseKey,
+  verifyAndBindLicenseKey,
+} from '../../services/saasEntitlement.service';
 import { createMerchantOrder, OrderCreationError } from '../../services/orderCreation.service';
 import { sanitizeSafeUrl } from '../../utils/checkoutBranding';
 
@@ -57,6 +61,7 @@ merchantSaasPlansRouter.post('/', async (req: AuthenticatedRequest, res: Respons
       priceInr,
       durationDays = 30,
       trialDays = 0,
+      maxDevices = 1,
       features = [],
       returnUrl = '',
     } = req.body;
@@ -83,6 +88,7 @@ merchantSaasPlansRouter.post('/', async (req: AuthenticatedRequest, res: Respons
           priceInr: Number(Number(priceInr).toFixed(2)),
           durationDays: Math.min(3650, Math.max(1, parseInt(durationDays, 10) || 30)),
           trialDays: Math.min(90, Math.max(0, parseInt(trialDays, 10) || 0)),
+          maxDevices: Math.min(50, Math.max(1, parseInt(maxDevices, 10) || 1)),
           features: Array.isArray(features)
             ? features.map((f) => String(f).trim()).filter(Boolean).slice(0, 10)
             : [],
@@ -111,6 +117,7 @@ merchantSaasPlansRouter.patch('/:id', async (req: AuthenticatedRequest, res: Res
     if (req.body.priceInr !== undefined && Number(req.body.priceInr) >= 1) plan.priceInr = Number(req.body.priceInr);
     if (req.body.durationDays !== undefined) plan.durationDays = Math.max(1, parseInt(req.body.durationDays, 10) || 30);
     if (req.body.trialDays !== undefined) plan.trialDays = Math.max(0, parseInt(req.body.trialDays, 10) || 0);
+    if (req.body.maxDevices !== undefined) plan.maxDevices = Math.min(50, Math.max(1, parseInt(req.body.maxDevices, 10) || 1));
     await plan.save();
     res.status(200).json({ success: true, data: plan });
   } catch (err: any) {
@@ -155,18 +162,50 @@ merchantSaasPlansRouter.post('/manual-grant', async (req: AuthenticatedRequest, 
           planName: plan?.name || `${days} Days Manual Access`,
           status: 'ACTIVE',
           expiresAt,
+          maxDevices: plan?.maxDevices || 1,
           ...(customerEmail ? { customerEmail: String(customerEmail).trim() } : {}),
         },
-        $setOnInsert: { startedAt: now, trialGranted: false, activatedOrderIds: [] },
+        $setOnInsert: {
+          startedAt: now,
+          trialGranted: false,
+          activatedOrderIds: [],
+          licenseKey: generateLicenseKey(),
+          boundDevices: [],
+        },
       },
       { upsert: true, new: true }
     );
+
+    if (updated && !updated.licenseKey) {
+      updated.licenseKey = generateLicenseKey();
+      await updated.save();
+    }
 
     res.status(200).json({ success: true, message: `Granted ${days} day(s) access to ${cleanUser}`, data: updated });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
+
+merchantSaasPlansRouter.delete(
+  '/customers/:entitlementId/devices/:deviceId',
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const updated = await CustomerEntitlement.findOneAndUpdate(
+        { _id: req.params.entitlementId, merchantId: req.merchant!._id },
+        { $pull: { boundDevices: { deviceId: req.params.deviceId } } },
+        { new: true }
+      );
+      if (!updated) {
+        res.status(404).json({ success: false, message: 'Customer subscription record not found' });
+        return;
+      }
+      res.status(200).json({ success: true, message: 'Device unbound from license', data: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  }
+);
 
 // ---------------------------------------------------------------------------
 // 2. Developer "SaaS-in-a-Box" API (/api/v1/entitlements/*)
@@ -283,6 +322,65 @@ v1EntitlementsRouter.post('/checkout', async (req: Request, res: Response): Prom
       res.status(err.statusCode).json({ success: false, code: err.code, message: err.message });
       return;
     }
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Verify Software License Key + Bind Machine ID (For Desktop EXE / WordPress / CLI Tools)
+v1EntitlementsRouter.post('/verify-license', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const apiReq = req as ApiKeyRequest;
+    const { licenseKey, deviceId = '', deviceName = '' } = req.body;
+    const result = await verifyAndBindLicenseKey({
+      merchant: apiReq.merchant!,
+      licenseKey,
+      deviceId,
+      deviceName,
+    });
+    if (!result.ok) {
+      res.status(result.statusCode).json({
+        success: false,
+        code: result.code,
+        message: result.message,
+        data: result.data,
+      });
+      return;
+    }
+    res.status(200).json({ success: true, data: result.data });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Deactivate / Unbind Machine ID from a License Key
+v1EntitlementsRouter.post('/deactivate-device', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const apiReq = req as ApiKeyRequest;
+    const cleanKey = String(req.body?.licenseKey || '').toUpperCase().trim();
+    const cleanDev = String(req.body?.deviceId || '').trim();
+    if (!cleanKey || !cleanDev) {
+      res.status(400).json({ success: false, message: 'licenseKey and deviceId are required' });
+      return;
+    }
+    const updated = await CustomerEntitlement.findOneAndUpdate(
+      { merchantId: apiReq.merchant!._id, licenseKey: cleanKey },
+      { $pull: { boundDevices: { deviceId: cleanDev } } },
+      { new: true }
+    );
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'License key not found' });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Machine unbound cleanly',
+      data: {
+        licenseKey: updated.licenseKey,
+        usedDevices: updated.boundDevices.length,
+        maxDevices: updated.maxDevices || 1,
+      },
+    });
+  } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }
 });

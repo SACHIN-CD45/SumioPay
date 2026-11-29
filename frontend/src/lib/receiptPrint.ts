@@ -182,7 +182,11 @@ export function openPrintableReceipt(
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=840,height=920');
+  presentPrintableDocument(html, `sumiopay-receipt-${orderId}.html`);
+}
+
+function presentPrintableDocument(html: string, downloadFilename: string): void {
+  const win = window.open('', '_blank', 'width=860,height=920');
   if (win) {
     win.document.open();
     win.document.write(html);
@@ -203,9 +207,117 @@ export function openPrintableReceipt(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `sumiopay-receipt-${orderId}.html`;
+  a.download = downloadFilename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates an NPCI / CyberCell / Chargeback Dispute Evidence Packet with full UTR,
+ * exact unique-paise matching proof, server timestamps, and buyer metadata.
+ */
+export function openDisputeEvidenceBundle(
+  order: Partial<CheckoutOrderPayload> & {
+    status?: string;
+    customerEmail?: string;
+    customerPhone?: string;
+    customerUserId?: string;
+    senderName?: string;
+    bankAppName?: string;
+    merchantGstin?: string;
+    webhookDelivered?: boolean;
+    callbackWebhookUrl?: string;
+    createdAt?: string;
+  }
+): void {
+  const orderId = order.orderId || 'N/A';
+  const siteName =
+    order.websiteName ||
+    order.metadata?.websiteName ||
+    order.merchantName ||
+    order.appName ||
+    'Verified Merchant';
+  const paidAmt = formatInr(Number(order.exactAmount || order.baseAmount || 0));
+  const baseAmt = formatInr(Number(order.baseAmount || order.exactAmount || 0));
+  const createdIst = order.createdAt
+    ? new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+    : 'Recorded in Audit Log';
+  const paidIst = order.paidAt
+    ? new Date(order.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+    : 'Not Paid';
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dispute Evidence Packet — ${escapeHtml(orderId)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 28px; background: #f8fafc; }
+    .doc { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden; }
+    .hdr { background: #0f172a; color: #fff; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; }
+    .hdr h1 { margin: 0; font-size: 18px; }
+    .hdr p { margin: 4px 0 0; font-size: 12px; color: #94a3b8; }
+    .tag { background: #1e293b; border: 1px solid #334155; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; }
+    .body { padding: 24px 28px; font-size: 13px; }
+    .alert { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 12px 14px; font-size: 12px; margin-bottom: 18px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; margin: 18px 0 8px; }
+    table { width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { width: 36%; color: #475569; font-weight: 600; background: #f8fafc; font-size: 12px; }
+    td { font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px; }
+    .btn-bar { text-align: right; padding: 14px 28px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+    .btn { background: #0f172a; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    .foot { padding: 16px 28px; background: #f8fafc; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; }
+    @media print { body { background: #fff; padding: 0; } .doc { border: none; } .btn-bar { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="doc">
+    <div class="btn-bar"><button class="btn" onclick="window.print()">Print / Save Evidence PDF</button></div>
+    <div class="hdr">
+      <div>
+        <h1>Chargeback & NPCI Dispute Evidence Bundle</h1>
+        <p>${escapeHtml(siteName)} &bull; Verified via SumioPay Direct UPI Ledger</p>
+      </div>
+      <div class="tag">${escapeHtml(order.status || 'PAID')}</div>
+    </div>
+    <div class="body">
+      <div class="alert">
+        <strong>Collision-Free Verification Note:</strong> SumioPay assigned unique exact amount <strong>₹${escapeHtml(paidAmt)}</strong> (from requested base ₹${escapeHtml(baseAmt)}) at checkout creation and verified the matching bank credit alert containing the exact amount and NPCI UTR below.
+      </div>
+      <h2>1. Payment &amp; Bank Settlement Reference</h2>
+      <table>
+        <tr><th>Order Reference ID</th><td>${escapeHtml(orderId)}</td></tr>
+        <tr><th>Bank UTR / RRN</th><td>${escapeHtml(order.utrNumber || order.utr || 'Bank Credit Matched')}</td></tr>
+        <tr><th>Exact Settled Amount</th><td>INR ₹${escapeHtml(paidAmt)} (Base ₹${escapeHtml(baseAmt)})</td></tr>
+        <tr><th>Settlement Mode</th><td>${escapeHtml(order.bankAppName || 'Direct Bank UPI')}</td></tr>
+        <tr><th>Payment Environment</th><td>${order.isTest ? 'SANDBOX TEST ORDER' : 'LIVE PRODUCTION SETTLEMENT'}</td></tr>
+      </table>
+      <h2>2. Payer &amp; Merchant Audit Trail</h2>
+      <table>
+        <tr><th>Payer / Account Holder Name</th><td>${escapeHtml(order.senderName || 'Verified UPI Remitter')}</td></tr>
+        <tr><th>Customer Email</th><td>${escapeHtml(order.customerEmail || 'Not Supplied')}</td></tr>
+        <tr><th>Customer Phone</th><td>${escapeHtml(order.customerPhone || 'Not Supplied')}</td></tr>
+        <tr><th>Customer Account / User ID</th><td>${escapeHtml(order.customerUserId || 'N/A')}</td></tr>
+        <tr><th>Merchant Entity</th><td>${escapeHtml(siteName)}${order.merchantGstin ? ` (GSTIN: ${escapeHtml(order.merchantGstin)})` : ''}</td></tr>
+        <tr><th>Order Created (IST)</th><td>${escapeHtml(createdIst)}</td></tr>
+        <tr><th>Payment Confirmed (IST)</th><td>${escapeHtml(paidIst)}</td></tr>
+      </table>
+      <h2>3. Merchant Fulfillment &amp; Webhook Proof</h2>
+      <table>
+        <tr><th>HMAC Callback Delivered</th><td>${order.webhookDelivered ? 'YES — Verified HMAC-SHA256 Delivery' : 'Direct Hosted / Dashboard Record'}</td></tr>
+        <tr><th>Target Webhook Endpoint</th><td>${escapeHtml(order.callbackWebhookUrl || 'Hosted Checkout / Direct Link')}</td></tr>
+      </table>
+    </div>
+    <div class="foot">
+      Generated automatically by SumioPay Compliance Engine on ${escapeHtml(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))} IST. All timestamps & amounts are cryptographically logged.
+    </div>
+  </div>
+</body>
+</html>`;
+
+  presentPrintableDocument(html, `sumiopay-dispute-evidence-${orderId}.html`);
 }

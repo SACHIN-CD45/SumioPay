@@ -11,6 +11,7 @@ import { IntegrationGuidePage } from './pages/public/IntegrationGuidePage';
 import { EnterprisePage } from './pages/public/EnterprisePage';
 import { HostedPaymentPage } from './pages/public/HostedPaymentPage';
 import { PublicPaymentLinkPage } from './pages/public/PublicPaymentLinkPage';
+import { ReceiptLookupPage } from './pages/public/ReceiptLookupPage';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { LoginPage } from './pages/merchant/LoginPage';
@@ -30,6 +31,8 @@ import { SimulatorPage } from './pages/merchant/SimulatorPage';
 import { DocsPage } from './pages/merchant/DocsPage';
 import { PaymentLinksPage } from './pages/merchant/PaymentLinksPage';
 import { SaasPlansPage } from './pages/merchant/SaasPlansPage';
+import { KioskPage } from './pages/merchant/KioskPage';
+import { ReferralsPage } from './pages/merchant/ReferralsPage';
 import { SuperAdminLayout } from './pages/superadmin/SuperAdminLayout';
 import { SuperAdminLoginPage } from './pages/superadmin/SuperAdminLoginPage';
 import { SuperAdminOverviewPage } from './pages/superadmin/SuperAdminOverviewPage';
@@ -218,11 +221,13 @@ export const App: React.FC = () => {
         {/* Public Hosted Direct Payment Link & QR Checkout */}
         <Route path="/pay/:orderId" element={<HostedPaymentPage />} />
         <Route path="/p/:slug" element={<PublicPaymentLinkPage />} />
+        <Route path="/receipt" element={<ReceiptLookupPage />} />
 
         {/* Merchant Portal Protected Routes */}
         <Route element={<MerchantLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/links" element={<PaymentLinksPage />} />
+          <Route path="/kiosk" element={<KioskPage />} />
           <Route path="/saas-plans" element={<SaasPlansPage />} />
           <Route path="/connect" element={<ConnectPage />} />
           <Route path="/devices" element={<DevicesPage />} />
@@ -230,6 +235,7 @@ export const App: React.FC = () => {
           <Route path="/reconciliation" element={<ReconciliationPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/team" element={<TeamPage />} />
+          <Route path="/referrals" element={<ReferralsPage />} />
           <Route path="/billing" element={<BillingPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/refunds" element={<RefundsPage />} />

@@ -1,10 +1,15 @@
-import mongoose from 'mongoose';
+import crypto from 'crypto';
 import { IMerchant } from '../models/merchant.model';
 import { IOrder } from '../models/order.model';
 import { SaasPlan, ISaasPlan } from '../models/saasPlan.model';
 import { CustomerEntitlement, ICustomerEntitlement } from '../models/customerEntitlement.model';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export function generateLicenseKey(): string {
+  const seg = () => crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `SUMIO-${seg()}-${seg()}-${seg()}-${seg()}`;
+}
 
 export function computeEntitlementRenewalExpiry(params: {
   now?: Date;
@@ -34,6 +39,9 @@ export function formatEntitlementSummary(
       daysRemaining: 0,
       expiresAt: null as Date | null,
       lastOrderId: '',
+      licenseKey: '',
+      maxDevices: 1,
+      usedDevices: 0,
     };
   }
 
@@ -50,7 +58,46 @@ export function formatEntitlementSummary(
     daysRemaining,
     expiresAt: entitlement.expiresAt,
     lastOrderId: entitlement.lastOrderId || '',
+    licenseKey: entitlement.licenseKey || '',
+    maxDevices: entitlement.maxDevices || 1,
+    usedDevices: Array.isArray(entitlement.boundDevices) ? entitlement.boundDevices.length : 0,
   };
+}
+
+/**
+ * Pure device binding helper for unit tests and atomic verification.
+ */
+export function evaluateDeviceBinding(params: {
+  boundDevices?: Array<{ deviceId: string; deviceName?: string; activatedAt: Date; lastSeenAt: Date }>;
+  maxDevices: number;
+  deviceId: string;
+}): {
+  allowed: boolean;
+  alreadyBound: boolean;
+  reason?: string;
+} {
+  const cleanId = String(params.deviceId || '').trim();
+  const list = Array.isArray(params.boundDevices) ? params.boundDevices : [];
+  const cap = Math.max(1, Number(params.maxDevices || 1));
+
+  if (!cleanId) {
+    return { allowed: false, alreadyBound: false, reason: 'deviceId is required' };
+  }
+
+  const existing = list.find((d) => d.deviceId === cleanId);
+  if (existing) {
+    return { allowed: true, alreadyBound: true };
+  }
+
+  if (list.length >= cap) {
+    return {
+      allowed: false,
+      alreadyBound: false,
+      reason: `Device limit reached (${list.length}/${cap} machines already activated). Deactivate an old device first.`,
+    };
+  }
+
+  return { allowed: true, alreadyBound: false };
 }
 
 /**
@@ -75,6 +122,9 @@ export async function checkOrProvisionCustomerEntitlement(params: {
       daysRemaining: 0,
       expiresAt: null as Date | null,
       lastOrderId: '',
+      licenseKey: '',
+      maxDevices: 1,
+      usedDevices: 0,
     };
   }
 
@@ -108,6 +158,9 @@ export async function checkOrProvisionCustomerEntitlement(params: {
               expiresAt: trialEnd,
               trialGranted: true,
               activatedOrderIds: [],
+              licenseKey: generateLicenseKey(),
+              maxDevices: plan.maxDevices || 1,
+              boundDevices: [],
             },
           },
           { upsert: true, new: true }
@@ -158,7 +211,7 @@ export async function activateCustomerEntitlementFromOrder(order: IOrder): Promi
   });
 
   if (existing && Array.isArray(existing.activatedOrderIds) && existing.activatedOrderIds.includes(order.orderId)) {
-    return false; // Already activated by this orderId
+    return false;
   }
 
   const newExpiry = computeEntitlementRenewalExpiry({
@@ -167,6 +220,9 @@ export async function activateCustomerEntitlementFromOrder(order: IOrder): Promi
     currentExpiresAt: existing?.expiresAt,
     durationDays,
   });
+
+  const licenseKey = existing?.licenseKey || generateLicenseKey();
+  const maxDevices = Math.max(1, Number(plan.maxDevices || existing?.maxDevices || 1));
 
   if (!existing) {
     await CustomerEntitlement.findOneAndUpdate(
@@ -180,8 +236,11 @@ export async function activateCustomerEntitlementFromOrder(order: IOrder): Promi
           expiresAt: newExpiry,
           lastOrderId: order.orderId,
           lastUtr: order.utrNumber || '',
+          licenseKey,
+          maxDevices,
           ...(order.customerEmail ? { customerEmail: order.customerEmail } : {}),
         },
+        $setOnInsert: { boundDevices: [] },
         $addToSet: { activatedOrderIds: order.orderId },
       },
       { upsert: true, new: true }
@@ -199,6 +258,8 @@ export async function activateCustomerEntitlementFromOrder(order: IOrder): Promi
         expiresAt: newExpiry,
         lastOrderId: order.orderId,
         lastUtr: order.utrNumber || '',
+        licenseKey,
+        maxDevices,
         ...(order.customerEmail ? { customerEmail: order.customerEmail } : {}),
       },
       $addToSet: { activatedOrderIds: order.orderId },
@@ -207,4 +268,89 @@ export async function activateCustomerEntitlementFromOrder(order: IOrder): Promi
   );
 
   return Boolean(updated);
+}
+
+/**
+ * Verifies a License Key for desktop/web software and binds a machine/device ID up to `maxDevices`.
+ */
+export async function verifyAndBindLicenseKey(params: {
+  merchant: IMerchant;
+  licenseKey: string;
+  deviceId: string;
+  deviceName?: string;
+}) {
+  const cleanKey = String(params.licenseKey || '').toUpperCase().trim();
+  const cleanDevice = String(params.deviceId || '').trim().slice(0, 128);
+  const cleanName = String(params.deviceName || '').trim().slice(0, 80);
+
+  if (!cleanKey) {
+    return { ok: false, statusCode: 400, code: 'LICENSE_KEY_REQUIRED', message: 'licenseKey is required' };
+  }
+
+  const ent = await CustomerEntitlement.findOne({
+    merchantId: params.merchant._id,
+    licenseKey: cleanKey,
+  });
+
+  if (!ent) {
+    return { ok: false, statusCode: 404, code: 'INVALID_LICENSE', message: 'Invalid license key.' };
+  }
+
+  const now = new Date();
+  if (ent.status === 'EXPIRED' || new Date(ent.expiresAt).getTime() <= now.getTime()) {
+    if (ent.status !== 'EXPIRED') {
+      ent.status = 'EXPIRED';
+      await ent.save().catch(() => {});
+    }
+    return {
+      ok: false,
+      statusCode: 402,
+      code: 'LICENSE_EXPIRED',
+      message: 'This software license has expired. Renew to unlock.',
+      data: formatEntitlementSummary(ent, now),
+    };
+  }
+
+  if (cleanDevice) {
+    const check = evaluateDeviceBinding({
+      boundDevices: ent.boundDevices,
+      maxDevices: ent.maxDevices || 1,
+      deviceId: cleanDevice,
+    });
+    if (!check.allowed) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'DEVICE_LIMIT_REACHED',
+        message: check.reason || 'Maximum device activations reached for this license.',
+        data: formatEntitlementSummary(ent, now),
+      };
+    }
+
+    if (check.alreadyBound) {
+      const target = ent.boundDevices.find((d) => d.deviceId === cleanDevice);
+      if (target) {
+        target.lastSeenAt = now;
+        if (cleanName) target.deviceName = cleanName;
+      }
+    } else {
+      ent.boundDevices.push({
+        deviceId: cleanDevice,
+        deviceName: cleanName || 'Registered Machine',
+        activatedAt: now,
+        lastSeenAt: now,
+      });
+    }
+    ent.markModified('boundDevices');
+    await ent.save();
+  }
+
+  return {
+    ok: true,
+    statusCode: 200,
+    data: {
+      valid: true,
+      ...formatEntitlementSummary(ent, now),
+    },
+  };
 }

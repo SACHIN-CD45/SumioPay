@@ -347,7 +347,86 @@ export async function activatePlatformSubscriptionFromOrder(order: Partial<IOrde
     },
   }).catch(() => {});
 
+  // Award one-time +15 days referral bonus to referring merchant when a referred business activates a paid plan
+  await awardReferralBonusIfEligible(String(subscriberMerchantId), orderId).catch((err) => {
+    console.error('[ReferralBonus] Failed:', err?.message);
+  });
+
   return { activated: true, alreadyProcessed: false, subscription };
+}
+
+export const REFERRAL_BONUS_DAYS = 15;
+
+export async function awardReferralBonusIfEligible(
+  referredMerchantId: string,
+  triggerOrderId: string
+): Promise<{ rewarded: boolean; referrerMerchantId?: string; bonusDays?: number }> {
+  const claimed = await Merchant.findOneAndUpdate(
+    {
+      _id: referredMerchantId,
+      referredByMerchantId: { $ne: null },
+      referralBonusCredited: { $ne: true },
+    },
+    { $set: { referralBonusCredited: true } },
+    { new: true }
+  );
+
+  if (!claimed || !claimed.referredByMerchantId) {
+    return { rewarded: false };
+  }
+
+  const referrer = await Merchant.findById(claimed.referredByMerchantId);
+  if (!referrer || !referrer.isActive) {
+    return { rewarded: false };
+  }
+
+  let refSub = await Subscription.findOne({ merchantId: referrer._id });
+  if (!refSub) {
+    refSub = new Subscription({
+      merchantId: referrer._id,
+      planTier: referrer.planTier || 'TRIAL',
+      status: 'TRIAL',
+    });
+  }
+
+  const now = new Date();
+  const extendedEnd = computeExtendedPeriodEnd(
+    refSub.currentPeriodEnd,
+    refSub.status,
+    REFERRAL_BONUS_DAYS,
+    now
+  );
+
+  refSub.currentPeriodEnd = extendedEnd;
+  if (String(refSub.status) === 'EXPIRED' || refSub.status === 'TRIAL') {
+    refSub.status = 'ACTIVE';
+    if (String(refSub.planTier) === 'TRIAL' || String(refSub.planTier) === 'FREE') {
+      refSub.planTier = 'MONTHLY';
+      referrer.planTier = 'MONTHLY';
+      await referrer.save().catch(() => {});
+    }
+  }
+  await refSub.save();
+
+  await AuditLog.create({
+    actorType: 'SYSTEM',
+    actorEmail: referrer.email,
+    merchantId: referrer._id,
+    action: 'REFERRAL_BONUS_CREDITED',
+    resourceType: 'SUBSCRIPTION',
+    resourceId: triggerOrderId,
+    newState: {
+      referredBusiness: claimed.businessName,
+      bonusDays: REFERRAL_BONUS_DAYS,
+      newPeriodEnd: extendedEnd,
+    },
+  }).catch(() => {});
+
+  return {
+    rewarded: true,
+    referrerMerchantId: referrer._id.toString(),
+    bonusDays: REFERRAL_BONUS_DAYS,
+  };
 }
 
 export interface MerchantEntitlementResult {

@@ -88,6 +88,9 @@ export const createApp = (): express.Application => {
     '/simulator',
     '/docs',
     '/disclaimer',
+    '/kiosk',
+    '/referrals',
+    '/receipt',
   ];
 
   const isNoIndexPath = (reqPath: string): boolean =>

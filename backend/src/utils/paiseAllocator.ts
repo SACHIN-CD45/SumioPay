@@ -66,3 +66,30 @@ export function buildUpiIntentUrl(
   const note = encodeURIComponent(`Pay ${orderId}`);
   return `upi://pay?pa=${upiId.trim()}&pn=${encodedName}&am=${exactAmount.toFixed(2)}&cu=INR&tn=${note}`;
 }
+
+export interface AppSpecificUpiLinks {
+  upi: string;
+  gpay: string;
+  phonepe: string;
+  paytm: string;
+  bhim: string;
+}
+
+/**
+ * Generates direct app-targeted UPI deep links from any standard upi://pay intent URI.
+ */
+export function buildAppSpecificUpiLinks(upiIntentUrl: string): AppSpecificUpiLinks {
+  const raw = String(upiIntentUrl || '').trim();
+  const qIdx = raw.indexOf('?');
+  const query = qIdx >= 0 ? raw.slice(qIdx + 1) : '';
+  if (!query) {
+    return { upi: raw, gpay: raw, phonepe: raw, paytm: raw, bhim: raw };
+  }
+  return {
+    upi: raw,
+    gpay: `tez://upi/pay?${query}`,
+    phonepe: `phonepe://pay?${query}`,
+    paytm: `paytmmp://pay?${query}`,
+    bhim: `bhim://upi/pay?${query}`,
+  };
+}

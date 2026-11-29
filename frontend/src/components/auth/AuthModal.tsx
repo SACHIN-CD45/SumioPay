@@ -54,8 +54,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     email: '',
     password: '',
     otp: '',
+    referralCode: (searchParams.get('ref') || '').toUpperCase(),
     termsAccepted: false,
   });
+
+  // Login 2FA TOTP Gate State
+  const [loginTwoFactorRequired, setLoginTwoFactorRequired] = useState(false);
+  const [loginTotpCode, setLoginTotpCode] = useState('');
 
   // Registration OTP State
   const [regOtpSent, setRegOtpSent] = useState(false);
@@ -195,6 +200,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           email: formData.email,
           password: formData.password,
           otp: formData.otp,
+          referralCode: formData.referralCode.trim(),
           termsAccepted: formData.termsAccepted,
         });
 
@@ -214,6 +220,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const res = await api.post('/merchant/login', {
           email: formData.email,
           password: formData.password,
+          ...(loginTwoFactorRequired && loginTotpCode.trim()
+            ? { totpCode: loginTotpCode.trim() }
+            : {}),
         });
 
         if (res.data.success) {
@@ -224,6 +233,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           localStorage.setItem('sumiopay_merchant', JSON.stringify(res.data.data.merchant));
           onClose();
           navigate('/dashboard');
+        } else if (res.data.twoFactorRequired || res.data.code === 'TWO_FACTOR_REQUIRED') {
+          setLoginTwoFactorRequired(true);
+          setError(
+            res.data.message || 'Enter your 6-digit Authenticator 2FA code or an 8-char backup code.'
+          );
         } else {
           setError(res.data.message || 'Invalid email or password.');
         }
@@ -624,6 +638,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 shadow-subtle"
                   />
                 </div>
+
+                <div>
+                  <label htmlFor="reg-referral-code" className="block text-slate-700 font-semibold mb-1">
+                    Partner / Referral Code <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    id="reg-referral-code"
+                    type="text"
+                    name="referralCode"
+                    spellCheck={false}
+                    autoCapitalize="characters"
+                    value={formData.referralCode}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, referralCode: e.target.value.toUpperCase() }))
+                    }
+                    placeholder="e.g. SUMIO-A1B2C3"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-900 placeholder-slate-400 font-mono focus:outline-none focus:border-blue-500 shadow-subtle"
+                  />
+                </div>
               </>
             )}
 
@@ -733,6 +766,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
+            {/* Authenticator 2FA Prompt when Required on Sign In */}
+            {authMode === 'login' && loginTwoFactorRequired && (
+              <div>
+                <label htmlFor="merchant-login-totp" className="block text-indigo-700 font-bold mb-1">
+                  Authenticator 2FA or Backup Code *
+                </label>
+                <div className="relative">
+                  <input
+                    id="merchant-login-totp"
+                    type="text"
+                    name="totpCode"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    autoFocus
+                    value={loginTotpCode}
+                    onChange={(e) => setLoginTotpCode(e.target.value)}
+                    placeholder="123456 or ABCD-1234"
+                    className="w-full bg-indigo-50/60 border border-indigo-300 rounded-xl pl-9 pr-3.5 py-2 text-slate-900 placeholder-slate-400 font-mono focus:outline-none focus:border-indigo-600 shadow-subtle"
+                  />
+                  <KeyRound className="w-4 h-4 text-indigo-500 absolute left-3 top-2.5 pointer-events-none" />
+                </div>
+              </div>
+            )}
+
             {/* Terms and Conditions Acceptance Checkbox (Register Mode) */}
             {authMode === 'register' && (
               <div className="pt-1">
@@ -779,7 +837,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ) : (
                 <>
                   <span>
-                    {authMode === 'register' ? 'Verify & Create Merchant Account' : 'Access Merchant Console'}
+                    {authMode === 'register'
+                      ? 'Verify & Create Merchant Account'
+                      : loginTwoFactorRequired
+                      ? 'Verify 2FA & Sign In'
+                      : 'Access Merchant Console'}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>

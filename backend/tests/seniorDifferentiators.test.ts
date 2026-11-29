@@ -12,13 +12,29 @@ import {
 import { applyPaymentLinkCoupon } from '../src/services/orderCreation.service';
 import {
   computeEntitlementRenewalExpiry,
+  evaluateDeviceBinding,
   formatEntitlementSummary,
+  generateLicenseKey,
 } from '../src/services/saasEntitlement.service';
 import {
   checkMerchantListenerAvailability,
+  isValidDiscordWebhookUrl,
+  isValidSlackWebhookUrl,
   isValidTelegramBotToken,
   isValidTelegramChatId,
 } from '../src/services/reliability.service';
+import { REFERRAL_BONUS_DAYS } from '../src/services/subscriptionActivation.service';
+import { buildAppSpecificUpiLinks } from '../src/utils/paiseAllocator';
+import {
+  buildOtpAuthUri,
+  consumeBackupCode,
+  generateBackupCodes,
+  generateTotpSecret,
+  generateTotpToken,
+  verifyTotpToken,
+} from '../src/utils/totp';
+import { Merchant } from '../src/models/merchant.model';
+import { SuperAdmin } from '../src/models/superadmin.model';
 import { Device } from '../src/models/device.model';
 import { PaymentLink } from '../src/models/paymentLink.model';
 import { SaasPlan } from '../src/models/saasPlan.model';
@@ -186,5 +202,81 @@ describe('Senior Differentiators: Zero-Drop Reliability, Payment Links, SaaS Eng
       assert.equal(valid.data.accountNumberLast4, '9012');
       assert.equal(valid.data.ifscCode, 'HDFC0001234');
     }
+  });
+
+  test('verifies RFC 6238 TOTP authenticator codes and single-use backup codes', () => {
+    const secret = generateTotpSecret();
+    assert.ok(secret.length >= 16);
+
+    const nowMs = 1_796_000_000_000;
+    const validCode = generateTotpToken(secret, nowMs);
+    assert.match(validCode, /^\d{6}$/);
+    assert.equal(verifyTotpToken(secret, validCode, 1, nowMs), true);
+    assert.equal(verifyTotpToken(secret, validCode, 1, nowMs + 30_000), true);
+    assert.equal(verifyTotpToken(secret, '000000', 0, nowMs), false);
+
+    const uri = buildOtpAuthUri({ secret, email: 'founder@sumiolab.in', issuer: 'SumioPay' });
+    assert.match(uri, /^otpauth:\/\/totp\//);
+    assert.ok(uri.includes(secret));
+
+    const { plainCodes, hashedCodes } = generateBackupCodes(8);
+    assert.equal(plainCodes.length, 8);
+    const firstUse = consumeBackupCode(hashedCodes, plainCodes[0]);
+    assert.equal(firstUse.matched, true);
+    assert.equal(firstUse.remainingHashes.length, 7);
+
+    // Same backup code cannot be reused a second time
+    const replayUse = consumeBackupCode(firstUse.remainingHashes, plainCodes[0]);
+    assert.equal(replayUse.matched, false);
+  });
+
+  test('builds mobile app-specific GPay/PhonePe/Paytm/BHIM UPI deep links cleanly', () => {
+    const baseUpi = 'upi://pay?pa=lab@okaxis&pn=CityLab&am=499.01&cu=INR&tn=ORD123';
+    const links = buildAppSpecificUpiLinks(baseUpi);
+    assert.equal(links.upi, baseUpi);
+    assert.ok(links.gpay.startsWith('tez://upi/pay?pa=lab@okaxis'));
+    assert.ok(links.phonepe.startsWith('phonepe://pay?pa=lab@okaxis'));
+    assert.ok(links.paytm.startsWith('paytmmp://pay?pa=lab@okaxis'));
+    assert.ok(links.bhim.startsWith('bhim://upi/pay?pa=lab@okaxis'));
+  });
+
+  test('generates software license keys and enforces maxDevices machine binding limits', () => {
+    const lic = generateLicenseKey();
+    assert.match(lic, /^SUMIO-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+
+    const existingDevices = [
+      { deviceId: 'PC-01', deviceName: 'Lab Counter 1', activatedAt: new Date(), lastSeenAt: new Date() },
+    ];
+    const rebound = evaluateDeviceBinding({ boundDevices: existingDevices, maxDevices: 1, deviceId: 'PC-01' });
+    assert.equal(rebound.allowed, true);
+    assert.equal(rebound.alreadyBound, true);
+
+    const blocked = evaluateDeviceBinding({ boundDevices: existingDevices, maxDevices: 1, deviceId: 'PC-02' });
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.alreadyBound, false);
+
+    const expanded = evaluateDeviceBinding({ boundDevices: existingDevices, maxDevices: 2, deviceId: 'PC-02' });
+    assert.equal(expanded.allowed, true);
+  });
+
+  test('validates Discord and Slack webhook URLs safely against SSRF', () => {
+    assert.equal(isValidDiscordWebhookUrl('https://discord.com/api/webhooks/123456/abcdef'), true);
+    assert.equal(isValidDiscordWebhookUrl('http://discord.com/api/webhooks/123456/abcdef'), false);
+    assert.equal(isValidDiscordWebhookUrl('https://127.0.0.1/api/webhooks/123456/abcdef'), false);
+
+    assert.equal(isValidSlackWebhookUrl('https://hooks.slack.com/services/T000/B000/XXXX'), true);
+    assert.equal(isValidSlackWebhookUrl('https://evil.example.com/services/T000/B000/XXXX'), false);
+  });
+
+  test('exposes 2FA, Discord/Slack alerts, and +15-day referral fields on Merchant/SuperAdmin schemas', () => {
+    assert.equal(REFERRAL_BONUS_DAYS, 15);
+    assert.ok(Merchant.schema.path('twoFactorEnabled'));
+    assert.ok(Merchant.schema.path('referralCode'));
+    assert.ok(Merchant.schema.path('referredByMerchantId'));
+    assert.ok(Merchant.schema.path('reliabilitySettings.discordWebhookUrl'));
+    assert.ok(Merchant.schema.path('reliabilitySettings.slackWebhookUrl'));
+    assert.ok(SuperAdmin.schema.path('twoFactorEnabled'));
+    assert.ok(CustomerEntitlement.schema.path('licenseKey'));
+    assert.ok(SaasPlan.schema.path('maxDevices'));
   });
 });

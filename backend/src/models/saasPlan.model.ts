@@ -8,6 +8,7 @@ export interface ISaasPlan extends Document {
   priceInr: number;
   durationDays: number;
   trialDays: number;
+  maxDevices: number;
   features: string[];
   returnUrl?: string;
   isActive: boolean;
@@ -24,6 +25,7 @@ const SaasPlanSchema = new Schema<ISaasPlan>(
     priceInr: { type: Number, required: true, min: 1 },
     durationDays: { type: Number, required: true, min: 1, max: 3650 },
     trialDays: { type: Number, default: 0, min: 0, max: 90 },
+    maxDevices: { type: Number, default: 1, min: 1, max: 50 },
     features: { type: [String], default: [] },
     returnUrl: { type: String, trim: true, default: '' },
     isActive: { type: Boolean, default: true },

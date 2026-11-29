@@ -2,9 +2,12 @@ import { Router, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import QRCode from 'qrcode';
+import rateLimit from 'express-rate-limit';
 import { SystemSetting } from '../models/systemSetting.model';
 import { Merchant } from '../models/merchant.model';
 import { Order } from '../models/order.model';
+import { Organization } from '../models/organization.model';
+import { buildCheckoutBranding } from '../utils/checkoutBranding';
 import { downloadApk } from '../controllers/device.controller';
 import { publicPaymentLinksRouter } from './paymentLinks.routes';
 import {
@@ -152,6 +155,17 @@ class SumioPayClient {
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json.message || 'Checkout creation failed');
+    return json.data;
+  }
+
+  async verifyLicense({ licenseKey, deviceId = '', deviceName = '' }) {
+    const res = await fetch(\`\${this.baseUrl}/entitlements/verify-license\`, {
+      method: 'POST',
+      headers: this._headers(),
+      body: JSON.stringify({ licenseKey, deviceId, deviceName }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'License verification failed');
     return json.data;
   }
 
@@ -324,5 +338,95 @@ router.get('/platform-config', async (_req: Request, res: Response): Promise<voi
 });
 
 router.use(publicPaymentLinksRouter);
+
+const receiptLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many receipt lookup attempts. Please wait 15 minutes.' },
+});
+
+// Public Self-Serve Tax Receipt Finder (Requires matching Order ID + Buyer Email to preserve privacy)
+router.post('/receipt-lookup', receiptLookupLimiter, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const cleanOrderId = String(req.body?.orderId || '').trim();
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+
+    if (!cleanOrderId || !cleanEmail || !cleanEmail.includes('@')) {
+      res.status(400).json({ success: false, message: 'Enter both your Order ID and purchase email address.' });
+      return;
+    }
+
+    const order = await Order.findOne({ orderId: cleanOrderId }).populate(
+      'merchantId',
+      'businessName websiteName websiteUrl websiteLogoUrl brandColor gstin email'
+    );
+    if (!order || String(order.customerEmail || '').trim().toLowerCase() !== cleanEmail) {
+      res.status(404).json({
+        success: false,
+        message: 'No payment receipt found matching that Order ID and Email address.',
+      });
+      return;
+    }
+
+    if (order.status !== 'PAID') {
+      res.status(200).json({
+        success: true,
+        data: {
+          orderId: order.orderId,
+          status: order.status,
+          baseAmount: order.baseAmount,
+          exactAmount: order.exactAmount,
+          createdAt: order.createdAt,
+          paid: false,
+        },
+      });
+      return;
+    }
+
+    const m: any = order.merchantId || {};
+    const org = m.email
+      ? await Organization.findOne({ billingEmail: m.email }).select('kycStatus').lean()
+      : null;
+    const branding = buildCheckoutBranding({
+      orderMeta: order.metadata,
+      merchant: m,
+      kycStatus: org?.kycStatus,
+      fallbackAppName: order.appName,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        paid: true,
+        orderId: order.orderId,
+        status: order.status,
+        appName: order.appName,
+        baseAmount: order.baseAmount,
+        exactAmount: order.exactAmount,
+        utrNumber: order.utrNumber || '',
+        utr: order.utrNumber || '',
+        bankAppName: order.bankAppName || 'UPI Direct',
+        senderName: order.senderName || '',
+        customerEmail: order.customerEmail,
+        customerUserId: order.customerUserId || '',
+        paidAt: order.paidAt,
+        isTest: Boolean(order.isTest),
+        merchantName: branding.websiteName,
+        websiteName: branding.websiteName,
+        merchantGstin: m.gstin || '',
+        kycVerified: branding.kycVerified,
+        billDetails: (order.metadata as any)?.billDetails || null,
+        metadata: {
+          planName: (order.metadata as any)?.planName,
+          websiteName: branding.websiteName,
+        },
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 export default router;

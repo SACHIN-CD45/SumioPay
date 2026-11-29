@@ -76,7 +76,17 @@ export interface IMerchant extends Document {
     telegramAlertsEnabled?: boolean;
     telegramBotToken?: string;
     telegramChatId?: string;
+    discordAlertsEnabled?: boolean;
+    discordWebhookUrl?: string;
+    slackAlertsEnabled?: boolean;
+    slackWebhookUrl?: string;
   };
+  twoFactorEnabled?: boolean;
+  twoFactorSecret?: string;
+  twoFactorBackupHashes?: string[];
+  referralCode?: string;
+  referredByMerchantId?: mongoose.Types.ObjectId | null;
+  referralBonusCredited?: boolean;
   isActive: boolean;
   totalVolume: number;
   totalTransactions: number;
@@ -175,7 +185,24 @@ const MerchantSchema = new Schema<IMerchant>(
       telegramAlertsEnabled: { type: Boolean, default: false },
       telegramBotToken: { type: String, trim: true, default: '' },
       telegramChatId: { type: String, trim: true, default: '' },
+      discordAlertsEnabled: { type: Boolean, default: false },
+      discordWebhookUrl: { type: String, trim: true, default: '' },
+      slackAlertsEnabled: { type: Boolean, default: false },
+      slackWebhookUrl: { type: String, trim: true, default: '' },
     },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, default: '' },
+    twoFactorBackupHashes: { type: [String], default: [] },
+    referralCode: {
+      type: String,
+      unique: true,
+      sparse: true,
+      uppercase: true,
+      trim: true,
+      default: () => `SUMIO-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    },
+    referredByMerchantId: { type: Schema.Types.ObjectId, ref: 'Merchant', default: null },
+    referralBonusCredited: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     totalVolume: { type: Number, default: 0 },
     totalTransactions: { type: Number, default: 0 },

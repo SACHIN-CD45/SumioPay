@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import jsQR from 'jsqr';
 import { api } from '../../lib/api';
+import { TwoFactorSecurityCard } from '../../components/TwoFactorSecurityCard';
 import {
   Building2,
   CheckCircle2,
@@ -76,6 +77,12 @@ export const ProfilePage: React.FC = () => {
   const [telegramChatId, setTelegramChatId] = useState('');
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [telegramTestStatus, setTelegramTestStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [discordAlertsEnabled, setDiscordAlertsEnabled] = useState(false);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
+  const [slackAlertsEnabled, setSlackAlertsEnabled] = useState(false);
+  const [slackWebhookUrl, setSlackWebhookUrl] = useState('');
+  const [testingWebhookChannel, setTestingWebhookChannel] = useState<'discord' | 'slack' | null>(null);
+  const [webhookChannelStatus, setWebhookChannelStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Add New UPI / Upload Bank QR Modal
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -131,6 +138,10 @@ export const ProfilePage: React.FC = () => {
         setTelegramAlertsEnabled(Boolean(rel.telegramAlertsEnabled));
         setTelegramBotToken(rel.telegramBotTokenMasked || '');
         setTelegramChatId(rel.telegramChatId || '');
+        setDiscordAlertsEnabled(Boolean(rel.discordAlertsEnabled));
+        setDiscordWebhookUrl(rel.discordWebhookUrl || '');
+        setSlackAlertsEnabled(Boolean(rel.slackAlertsEnabled));
+        setSlackWebhookUrl(rel.slackWebhookUrl || '');
       }
     } catch (err: any) {
       setStatusBanner({
@@ -170,6 +181,10 @@ export const ProfilePage: React.FC = () => {
           telegramAlertsEnabled,
           telegramBotToken,
           telegramChatId,
+          discordAlertsEnabled,
+          discordWebhookUrl,
+          slackAlertsEnabled,
+          slackWebhookUrl,
         },
       });
       if (res.data.success) {
@@ -820,6 +835,125 @@ export const ProfilePage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Discord & Slack Instant Team Webhook Alerts */}
+          <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 space-y-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Discord */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={discordAlertsEnabled}
+                      onChange={(e) => setDiscordAlertsEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    <span>Enable Discord Payment Alerts</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingWebhookChannel === 'discord'}
+                    onClick={async () => {
+                      setTestingWebhookChannel('discord');
+                      setWebhookChannelStatus(null);
+                      try {
+                        const res = await api.post('/merchant/reliability/test-webhook-alert', {
+                          channel: 'discord',
+                          webhookUrl: discordWebhookUrl,
+                        });
+                        setWebhookChannelStatus({ ok: true, text: res.data.message || 'Discord ping sent!' });
+                      } catch (err: any) {
+                        setWebhookChannelStatus({
+                          ok: false,
+                          text: err?.response?.data?.message || 'Discord webhook test failed.',
+                        });
+                      } finally {
+                        setTestingWebhookChannel(null);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px]"
+                  >
+                    {testingWebhookChannel === 'discord' ? 'Testing...' : 'Test Discord'}
+                  </button>
+                </div>
+                <label htmlFor="prof-discord-url" className="text-slate-600 font-semibold block">
+                  Discord Webhook URL
+                </label>
+                <input
+                  id="prof-discord-url"
+                  type="url"
+                  spellCheck={false}
+                  value={discordWebhookUrl}
+                  onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+                  placeholder="https://discord.com/api/webhooks/..."
+                  className="w-full p-2.5 rounded-xl bg-white border border-slate-200 font-mono text-slate-900"
+                />
+              </div>
+
+              {/* Slack */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={slackAlertsEnabled}
+                      onChange={(e) => setSlackAlertsEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    <span>Enable Slack Payment Alerts</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingWebhookChannel === 'slack'}
+                    onClick={async () => {
+                      setTestingWebhookChannel('slack');
+                      setWebhookChannelStatus(null);
+                      try {
+                        const res = await api.post('/merchant/reliability/test-webhook-alert', {
+                          channel: 'slack',
+                          webhookUrl: slackWebhookUrl,
+                        });
+                        setWebhookChannelStatus({ ok: true, text: res.data.message || 'Slack ping sent!' });
+                      } catch (err: any) {
+                        setWebhookChannelStatus({
+                          ok: false,
+                          text: err?.response?.data?.message || 'Slack webhook test failed.',
+                        });
+                      } finally {
+                        setTestingWebhookChannel(null);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]"
+                  >
+                    {testingWebhookChannel === 'slack' ? 'Testing...' : 'Test Slack'}
+                  </button>
+                </div>
+                <label htmlFor="prof-slack-url" className="text-slate-600 font-semibold block">
+                  Slack Incoming Webhook URL
+                </label>
+                <input
+                  id="prof-slack-url"
+                  type="url"
+                  spellCheck={false}
+                  value={slackWebhookUrl}
+                  onChange={(e) => setSlackWebhookUrl(e.target.value)}
+                  placeholder="https://hooks.slack.com/services/..."
+                  className="w-full p-2.5 rounded-xl bg-white border border-slate-200 font-mono text-slate-900"
+                />
+              </div>
+            </div>
+
+            {webhookChannelStatus && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`text-[11px] font-bold ${webhookChannelStatus.ok ? 'text-emerald-700' : 'text-rose-700'}`}
+              >
+                {webhookChannelStatus.text}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
@@ -837,6 +971,18 @@ export const ProfilePage: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Authenticator 2FA TOTP Security Card */}
+      <TwoFactorSecurityCard
+        apiClient={api}
+        setupEndpoint="/merchant/2fa/setup"
+        enableEndpoint="/merchant/2fa/enable"
+        disableEndpoint="/merchant/2fa/disable"
+        initialEnabled={Boolean(profile?.twoFactorEnabled)}
+        onStatusChanged={(enabled) =>
+          setProfile((prev: any) => (prev ? { ...prev, twoFactorEnabled: enabled } : prev))
+        }
+      />
 
       {/* Multi-UPI Routing Strategy Switcher */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">

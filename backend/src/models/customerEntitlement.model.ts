@@ -16,6 +16,14 @@ export interface ICustomerEntitlement extends Document {
   lastOrderId?: string;
   lastUtr?: string;
   activatedOrderIds: string[];
+  licenseKey?: string;
+  maxDevices: number;
+  boundDevices: Array<{
+    deviceId: string;
+    deviceName?: string;
+    activatedAt: Date;
+    lastSeenAt: Date;
+  }>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +47,16 @@ const CustomerEntitlementSchema = new Schema<ICustomerEntitlement>(
     lastOrderId: { type: String, default: '' },
     lastUtr: { type: String, default: '' },
     activatedOrderIds: { type: [String], default: [] },
+    licenseKey: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
+    maxDevices: { type: Number, default: 1, min: 1, max: 50 },
+    boundDevices: [
+      {
+        deviceId: { type: String, required: true, trim: true },
+        deviceName: { type: String, trim: true, default: '' },
+        activatedAt: { type: Date, default: Date.now },
+        lastSeenAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

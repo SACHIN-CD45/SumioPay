@@ -24,13 +24,21 @@ import {
   resolveUnmappedPayment,
   listWebhookLogs,
   revokeDevice,
+  getSuperAdminTwoFactorStatus,
+  setupSuperAdminTwoFactor,
+  enableSuperAdminTwoFactor,
+  disableSuperAdminTwoFactor,
 } from '../controllers/superadmin.controller';
 import { requireSuperAdminAuth } from '../middleware/auth.middleware';
 
 const router = Router();
 
-// SuperAdmin Auth
+// SuperAdmin Auth & 2FA
 router.post('/login', superadminLogin);
+router.get('/2fa/status', requireSuperAdminAuth, getSuperAdminTwoFactorStatus);
+router.post('/2fa/setup', requireSuperAdminAuth, setupSuperAdminTwoFactor);
+router.post('/2fa/enable', requireSuperAdminAuth, enableSuperAdminTwoFactor);
+router.post('/2fa/disable', requireSuperAdminAuth, disableSuperAdminTwoFactor);
 
 // Platform Overview & GMV
 router.get('/metrics', requireSuperAdminAuth, getGlobalMetrics);

@@ -1462,6 +1462,11 @@ curl -X POST https://apipay.sumiotech.in/api/v1/payments/orders \\
                     Cancellation & Refund Policy
                   </button>
                 </li>
+                <li>
+                  <button onClick={() => navigate('/receipt')} className="hover:text-purple-400 transition text-left">
+                    Find Payment Receipt / UTR
+                  </button>
+                </li>
               </ul>
             </div>
           </div>

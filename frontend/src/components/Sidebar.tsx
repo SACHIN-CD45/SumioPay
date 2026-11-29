@@ -21,6 +21,8 @@ import {
   Lock,
   Link2,
   Layers,
+  Store,
+  Gift,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -47,6 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose, isSub
       items: [
         { label: 'Overview', to: '/dashboard', icon: LayoutDashboard },
         { label: 'Payment Links', to: '/links', icon: Link2, badge: 'NO-CODE', badgeColor: 'bg-indigo-100 text-indigo-700' },
+        { label: 'Counter Kiosk', to: '/kiosk', icon: Store, badge: 'VOICE', badgeColor: 'bg-emerald-100 text-emerald-700' },
         { label: 'Transactions Ledger', to: '/orders', icon: CreditCard },
         { label: 'Bank Reconciliation', to: '/reconciliation', icon: FileSpreadsheet },
         { label: 'Refunds & Disputes', to: '/refunds', icon: RotateCcw },
@@ -76,6 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose, isSub
         { label: 'Profile & UPI Bank', to: '/profile', icon: ShieldCheck, badge: 'UPI', badgeColor: 'bg-emerald-100 text-emerald-700' },
         { label: 'Project Workspaces', to: '/projects', icon: FolderGit2 },
         { label: 'Team & RBAC', to: '/team', icon: Users },
+        { label: 'Refer & Earn +15d', to: '/referrals', icon: Gift, badge: 'FREE', badgeColor: 'bg-emerald-100 text-emerald-700' },
         { label: 'Billing & Plans', to: '/billing', icon: Receipt },
       ],
     },

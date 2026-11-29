@@ -7,6 +7,9 @@ export interface ISuperAdmin extends Document {
   passwordHash: string;
   role: 'SUPER_ADMIN';
   isActive: boolean;
+  twoFactorEnabled?: boolean;
+  twoFactorSecret?: string;
+  twoFactorBackupHashes?: string[];
   lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -20,6 +23,9 @@ const SuperAdminSchema = new Schema<ISuperAdmin>(
     passwordHash: { type: String, required: true },
     role: { type: String, default: 'SUPER_ADMIN' },
     isActive: { type: Boolean, default: true },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, default: '' },
+    twoFactorBackupHashes: { type: [String], default: [] },
     lastLoginAt: { type: Date },
   },
   { timestamps: true }

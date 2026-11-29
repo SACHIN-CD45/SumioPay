@@ -220,8 +220,15 @@
           ? '<div style="background:#FBBF24;color:#0F172A;font-size:11px;font-weight:800;text-align:center;padding:6px 12px;">TEST MODE — No Real Money Is Charged</div>'
           : '';
 
+        var rawUpi = String(order.upiIntentUrl || '');
+        var upiQuery = rawUpi.indexOf('?') !== -1 ? rawUpi.split('?')[1] : '';
         var mobileAppBtn = isMobileBrowser
-          ? '<a href="' + escapeHtml(order.upiIntentUrl) + '" style="display:inline-block;margin-top:8px;padding:8px 14px;background:#0F172A;color:#fff;font-weight:700;font-size:11px;border-radius:8px;text-decoration:none;">Pay with UPI App</a>'
+          ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;">' +
+              '<a href="' + escapeHtml(upiQuery ? 'tez://upi/pay?' + upiQuery : rawUpi) + '" style="text-align:center;padding:8px 10px;background:#2563EB;color:#fff;font-weight:700;font-size:11px;border-radius:8px;text-decoration:none;">Google Pay</a>' +
+              '<a href="' + escapeHtml(upiQuery ? 'phonepe://pay?' + upiQuery : rawUpi) + '" style="text-align:center;padding:8px 10px;background:#7C3AED;color:#fff;font-weight:700;font-size:11px;border-radius:8px;text-decoration:none;">PhonePe</a>' +
+              '<a href="' + escapeHtml(upiQuery ? 'paytmmp://pay?' + upiQuery : rawUpi) + '" style="text-align:center;padding:8px 10px;background:#0284C7;color:#fff;font-weight:700;font-size:11px;border-radius:8px;text-decoration:none;">Paytm</a>' +
+              '<a href="' + escapeHtml(upiQuery ? 'bhim://upi/pay?' + upiQuery : rawUpi) + '" style="text-align:center;padding:8px 10px;background:#0F172A;color:#fff;font-weight:700;font-size:11px;border-radius:8px;text-decoration:none;">BHIM / Any</a>' +
+            '</div>'
           : '';
 
         shell.innerHTML =

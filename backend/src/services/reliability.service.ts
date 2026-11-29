@@ -2,6 +2,7 @@ import { Device } from '../models/device.model';
 import { IMerchant, Merchant } from '../models/merchant.model';
 import { IOrder } from '../models/order.model';
 import { EmailService } from './email.service';
+import { validateSafeWebhookUrl } from '../utils/securityGuards';
 
 export const DEVICE_ONLINE_WINDOW_MS = 3 * 60 * 1000;
 const OFFLINE_ALERT_COOLDOWN_MS = 60 * 60 * 1000;
@@ -12,6 +13,36 @@ export function isValidTelegramBotToken(token: string): boolean {
 
 export function isValidTelegramChatId(chatId: string): boolean {
   return /^-?\d{5,20}$/.test(String(chatId || '').trim()) || /^@[a-zA-Z0-9_]{5,}$/.test(String(chatId || '').trim());
+}
+
+export function isValidDiscordWebhookUrl(rawUrl: string): boolean {
+  const check = validateSafeWebhookUrl(rawUrl);
+  if (!check.valid || !check.url) return false;
+  try {
+    const parsed = new URL(check.url);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'discord.com' || parsed.hostname === 'discordapp.com') &&
+      parsed.pathname.startsWith('/api/webhooks/')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isValidSlackWebhookUrl(rawUrl: string): boolean {
+  const check = validateSafeWebhookUrl(rawUrl);
+  if (!check.valid || !check.url) return false;
+  try {
+    const parsed = new URL(check.url);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'hooks.slack.com' &&
+      parsed.pathname.startsWith('/services/')
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -102,17 +133,69 @@ export async function sendTelegramMessage(
   }
 }
 
+export async function sendDiscordWebhookMessage(
+  webhookUrl: string,
+  text: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidDiscordWebhookUrl(webhookUrl)) {
+    return { ok: false, error: 'Invalid Discord Webhook URL (must start with https://discord.com/api/webhooks/).' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(webhookUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: text.slice(0, 1900), username: 'SumioPay Alerts' }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, error: `Discord webhook returned HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Discord webhook request failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function sendSlackWebhookMessage(
+  webhookUrl: string,
+  text: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidSlackWebhookUrl(webhookUrl)) {
+    return { ok: false, error: 'Invalid Slack Webhook URL (must start with https://hooks.slack.com/services/).' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(webhookUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text.slice(0, 3500) }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, error: `Slack webhook returned HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Slack webhook request failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Sends an instant payment credit receipt ping to the merchant's Telegram chat.
+ * Sends instant payment credit notifications across configured Telegram, Discord, and Slack channels.
  */
 export async function sendTelegramPaymentAlert(
   merchant: IMerchant,
   order: Partial<IOrder>
 ): Promise<boolean> {
   const rel = merchant?.reliabilitySettings;
-  if (!rel?.telegramAlertsEnabled || !rel?.telegramBotToken || !rel?.telegramChatId) {
-    return false;
-  }
+  if (!rel) return false;
 
   const amountStr = Number(order.exactAmount || order.baseAmount || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -133,8 +216,22 @@ export async function sendTelegramPaymentAlert(
     customerInfo ? `Payer: ${customerInfo}` : '',
   ].filter(Boolean);
 
-  const result = await sendTelegramMessage(rel.telegramBotToken, rel.telegramChatId, lines.join('\n'));
-  return result.ok;
+  const message = lines.join('\n');
+  const jobs: Promise<any>[] = [];
+
+  if (rel.telegramAlertsEnabled && rel.telegramBotToken && rel.telegramChatId) {
+    jobs.push(sendTelegramMessage(rel.telegramBotToken, rel.telegramChatId, message));
+  }
+  if (rel.discordAlertsEnabled && rel.discordWebhookUrl) {
+    jobs.push(sendDiscordWebhookMessage(rel.discordWebhookUrl, message));
+  }
+  if (rel.slackAlertsEnabled && rel.slackWebhookUrl) {
+    jobs.push(sendSlackWebhookMessage(rel.slackWebhookUrl, message));
+  }
+
+  if (jobs.length === 0) return false;
+  const results = await Promise.all(jobs);
+  return results.some((r) => Boolean(r?.ok));
 }
 
 /**
@@ -146,7 +243,6 @@ export async function runOfflineDeviceAlertSweep(): Promise<{ checked: number; a
   let checked = 0;
   let alerted = 0;
 
-  // Group paired active devices by merchant and check latest heartbeat timestamp
   const deviceStats = await Device.aggregate([
     { $match: { isPaired: true, isActive: true } },
     {
@@ -168,17 +264,16 @@ export async function runOfflineDeviceAlertSweep(): Promise<{ checked: number; a
     const latestPingMs = stat.latestPing ? new Date(stat.latestPing).getTime() : 0;
 
     if (latestPingMs > cutoff) {
-      continue; // At least one device is healthy/online
+      continue;
     }
 
     const lastAlertAt = merchant.reliabilitySettings?.lastOfflineAlertAt
       ? new Date(merchant.reliabilitySettings.lastOfflineAlertAt).getTime()
       : 0;
     if (lastAlertAt && now - lastAlertAt < OFFLINE_ALERT_COOLDOWN_MS) {
-      continue; // Inside cooldown window
+      continue;
     }
 
-    // Acquire cooldown lock atomically before sending external alerts
     const claimed = await Merchant.findOneAndUpdate(
       {
         _id: merchant._id,
@@ -195,6 +290,14 @@ export async function runOfflineDeviceAlertSweep(): Promise<{ checked: number; a
 
     alerted += 1;
     const pauseCheckout = Boolean(merchant.reliabilitySettings?.pauseCheckoutWhenOffline);
+    const alertText = [
+      `⚠️ SumioPay Listener Offline Alert`,
+      `Business: ${merchant.businessName}`,
+      `All ${stat.totalDevices} paired Android listener(s) have been silent for >= ${alertMinutes} min.`,
+      pauseCheckout
+        ? `Checkout Shield: Live QR initiation is PAUSED until a device reconnects.`
+        : `Tip: Check phone Wi-Fi/battery or enable Pause Checkout When Offline in /devices.`,
+    ].join('\n');
 
     EmailService.sendDeviceOfflineAlert(merchant.email, merchant.name, merchant.businessName, {
       offlineMinutes: alertMinutes,
@@ -202,23 +305,15 @@ export async function runOfflineDeviceAlertSweep(): Promise<{ checked: number; a
       pauseCheckoutWhenOffline: pauseCheckout,
     }).catch(() => {});
 
-    if (
-      merchant.reliabilitySettings?.telegramAlertsEnabled &&
-      merchant.reliabilitySettings?.telegramBotToken &&
-      merchant.reliabilitySettings?.telegramChatId
-    ) {
-      sendTelegramMessage(
-        merchant.reliabilitySettings.telegramBotToken,
-        merchant.reliabilitySettings.telegramChatId,
-        [
-          `⚠️ SumioPay Listener Offline Alert`,
-          `Business: ${merchant.businessName}`,
-          `All ${stat.totalDevices} paired Android listener(s) have been silent for >= ${alertMinutes} min.`,
-          pauseCheckout
-            ? `Checkout Shield: Live QR initiation is PAUSED until a device reconnects.`
-            : `Tip: Check phone Wi-Fi/battery or enable Pause Checkout When Offline in /devices.`,
-        ].join('\n')
-      ).catch(() => {});
+    const rel = merchant.reliabilitySettings;
+    if (rel?.telegramAlertsEnabled && rel?.telegramBotToken && rel?.telegramChatId) {
+      sendTelegramMessage(rel.telegramBotToken, rel.telegramChatId, alertText).catch(() => {});
+    }
+    if (rel?.discordAlertsEnabled && rel?.discordWebhookUrl) {
+      sendDiscordWebhookMessage(rel.discordWebhookUrl, alertText).catch(() => {});
+    }
+    if (rel?.slackAlertsEnabled && rel?.slackWebhookUrl) {
+      sendSlackWebhookMessage(rel.slackWebhookUrl, alertText).catch(() => {});
     }
   }
 

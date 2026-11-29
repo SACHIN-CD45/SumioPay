@@ -22,6 +22,7 @@ import { dispatchMerchantWebhook } from '../utils/hmacSigner';
 import { allocateUniquePaise, buildUpiIntentUrl } from '../utils/paiseAllocator';
 import {
   PLATFORM_SUBSCRIPTION_METADATA_TYPE,
+  REFERRAL_BONUS_DAYS,
   activatePlatformSubscriptionFromOrder,
   computeTrialPeriodEnd,
   evaluateMerchantSubscription,
@@ -46,14 +47,25 @@ import {
   validateSafeWebhookUrl,
 } from '../utils/securityGuards';
 import {
+  isValidDiscordWebhookUrl,
+  isValidSlackWebhookUrl,
   isValidTelegramBotToken,
   isValidTelegramChatId,
+  sendDiscordWebhookMessage,
+  sendSlackWebhookMessage,
   sendTelegramMessage,
 } from '../services/reliability.service';
 import {
   maskBankAccountNumber,
   validateAndNormalizeBankAccount,
 } from '../utils/bankAccountUtils';
+import {
+  buildOtpAuthUri,
+  consumeBackupCode,
+  generateBackupCodes,
+  generateTotpSecret,
+  verifyTotpToken,
+} from '../utils/totp';
 
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -178,7 +190,7 @@ export const registerMerchant = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, email, password, businessName, upiId, upiName, phone, otp, termsAccepted } = req.body;
+    const { name, email, password, businessName, upiId, upiName, phone, otp, termsAccepted, referralCode } = req.body;
 
     if (!termsAccepted) {
       return res.status(400).json({
@@ -233,6 +245,14 @@ export const registerMerchant = async (req: Request, res: Response) => {
     const trialStart = new Date();
     const trialEnd = computeTrialPeriodEnd(catalog.trialDays, trialStart);
 
+    const cleanRefCode = String(referralCode || '')
+      .toUpperCase()
+      .trim()
+      .replace(/[^A-Z0-9-]/g, '');
+    const referrer = cleanRefCode
+      ? await Merchant.findOne({ referralCode: cleanRefCode, isActive: true }).select('_id email')
+      : null;
+
     const merchant = new Merchant({
       name: name.trim(),
       email: cleanEmail,
@@ -262,6 +282,7 @@ export const registerMerchant = async (req: Request, res: Response) => {
       apiKey: `sp_live_${crypto.randomBytes(16).toString('hex')}`,
       apiSecret: `sp_sec_${crypto.randomBytes(24).toString('hex')}`,
       webhookSecret: crypto.randomBytes(20).toString('hex'),
+      referredByMerchantId: referrer && referrer.email !== cleanEmail ? referrer._id : null,
       planTier: 'TRIAL',
       isActive: true,
     });
@@ -353,6 +374,30 @@ export const loginMerchant = async (req: Request, res: Response) => {
     const isMatch = await bcrypt.compare(password, merchant.passwordHash);
     if (!isMatch) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    if (merchant.twoFactorEnabled && merchant.twoFactorSecret) {
+      const code = String(req.body?.totpCode || '').trim();
+      if (!code) {
+        return res.status(200).json({
+          success: false,
+          code: 'TWO_FACTOR_REQUIRED',
+          twoFactorRequired: true,
+          message: 'Enter your 6-digit Authenticator 2FA code or an 8-character backup code.',
+        });
+      }
+      const totpOk = verifyTotpToken(merchant.twoFactorSecret, code);
+      if (!totpOk) {
+        const backupRes = consumeBackupCode(merchant.twoFactorBackupHashes, code);
+        if (!backupRes.matched) {
+          return res.status(401).json({
+            success: false,
+            message: 'Invalid 2FA authenticator or backup code.',
+          });
+        }
+        merchant.twoFactorBackupHashes = backupRes.remainingHashes;
+        await merchant.save();
+      }
     }
 
     const tokens = await JwtService.generateTokenPair({
@@ -481,7 +526,12 @@ export const getMerchantProfile = async (req: AuthenticatedRequest, res: Respons
     const merchant = req.merchant!;
     const hadAccounts = Array.isArray(merchant.upiAccounts) && merchant.upiAccounts.length > 0;
     const syncedAccounts = syncMerchantUpiState(merchant);
-    if (!hadAccounts && syncedAccounts.length > 0) {
+    let dirty = !hadAccounts && syncedAccounts.length > 0;
+    if (!merchant.referralCode) {
+      merchant.referralCode = `SUMIO-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      dirty = true;
+    }
+    if (dirty) {
       await merchant.save().catch(() => {});
     }
 
@@ -517,6 +567,11 @@ export const getMerchantProfile = async (req: AuthenticatedRequest, res: Respons
         subscriptionStatus: entitlement,
         gstin: merchant.gstin || '',
         allowedIps: merchant.allowedIps || [],
+        twoFactorEnabled: Boolean(merchant.twoFactorEnabled),
+        backupCodesRemaining: Array.isArray(merchant.twoFactorBackupHashes)
+          ? merchant.twoFactorBackupHashes.length
+          : 0,
+        referralCode: merchant.referralCode || '',
         reliabilitySettings: {
           pauseCheckoutWhenOffline: Boolean(merchant.reliabilitySettings?.pauseCheckoutWhenOffline),
           offlineAlertMinutes: merchant.reliabilitySettings?.offlineAlertMinutes || 5,
@@ -527,6 +582,10 @@ export const getMerchantProfile = async (req: AuthenticatedRequest, res: Respons
             ? `••••${merchant.reliabilitySettings.telegramBotToken.slice(-6)}`
             : '',
           telegramChatId: merchant.reliabilitySettings?.telegramChatId || '',
+          discordAlertsEnabled: Boolean(merchant.reliabilitySettings?.discordAlertsEnabled),
+          discordWebhookUrl: merchant.reliabilitySettings?.discordWebhookUrl || '',
+          slackAlertsEnabled: Boolean(merchant.reliabilitySettings?.slackAlertsEnabled),
+          slackWebhookUrl: merchant.reliabilitySettings?.slackWebhookUrl || '',
         },
         totalVolume: merchant.totalVolume,
         totalTransactions: merchant.totalTransactions,
@@ -631,6 +690,38 @@ export const updateMerchantProfile = async (req: AuthenticatedRequest, res: Resp
         nextChatId = candidateChat;
       }
 
+      const nextDiscordEnabled =
+        reliabilitySettings.discordAlertsEnabled !== undefined
+          ? Boolean(reliabilitySettings.discordAlertsEnabled)
+          : Boolean(currRel.discordAlertsEnabled);
+      let nextDiscordUrl = currRel.discordWebhookUrl || '';
+      if (reliabilitySettings.discordWebhookUrl !== undefined) {
+        const candidateDiscord = String(reliabilitySettings.discordWebhookUrl || '').trim();
+        if (candidateDiscord && !isValidDiscordWebhookUrl(candidateDiscord)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid Discord Webhook URL (must start with https://discord.com/api/webhooks/).',
+          });
+        }
+        nextDiscordUrl = candidateDiscord;
+      }
+
+      const nextSlackEnabled =
+        reliabilitySettings.slackAlertsEnabled !== undefined
+          ? Boolean(reliabilitySettings.slackAlertsEnabled)
+          : Boolean(currRel.slackAlertsEnabled);
+      let nextSlackUrl = currRel.slackWebhookUrl || '';
+      if (reliabilitySettings.slackWebhookUrl !== undefined) {
+        const candidateSlack = String(reliabilitySettings.slackWebhookUrl || '').trim();
+        if (candidateSlack && !isValidSlackWebhookUrl(candidateSlack)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid Slack Webhook URL (must start with https://hooks.slack.com/services/).',
+          });
+        }
+        nextSlackUrl = candidateSlack;
+      }
+
       merchant.reliabilitySettings = {
         ...currRel,
         pauseCheckoutWhenOffline: nextPause,
@@ -639,6 +730,10 @@ export const updateMerchantProfile = async (req: AuthenticatedRequest, res: Resp
         telegramAlertsEnabled: nextTgEnabled,
         telegramBotToken: nextBotToken,
         telegramChatId: nextChatId,
+        discordAlertsEnabled: nextDiscordEnabled,
+        discordWebhookUrl: nextDiscordUrl,
+        slackAlertsEnabled: nextSlackEnabled,
+        slackWebhookUrl: nextSlackUrl,
       };
       merchant.markModified('reliabilitySettings');
     }
@@ -1898,3 +1993,211 @@ export const logoutAllDevices = async (req: AuthenticatedRequest, res: Response)
   }
 };
 
+
+export const testWebhookChannelAlert = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const merchant = req.merchant!;
+    const channel = String(req.body?.channel || '').toLowerCase().trim();
+    const overrideUrl = String(req.body?.webhookUrl || '').trim();
+    const rel = merchant.reliabilitySettings || {};
+
+    if (channel === 'discord') {
+      const targetUrl = overrideUrl || rel.discordWebhookUrl || '';
+      if (!isValidDiscordWebhookUrl(targetUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter a valid Discord Webhook URL starting with https://discord.com/api/webhooks/.',
+        });
+      }
+      const result = await sendDiscordWebhookMessage(
+        targetUrl,
+        `✅ **SumioPay Discord Alerts Connected!**\nBusiness: ${merchant.websiteName || merchant.businessName}\nInstant ₹ payment credits and phone offline alerts will arrive here.`
+      );
+      if (!result.ok) {
+        return res.status(400).json({ success: false, message: result.error || 'Discord webhook test failed.' });
+      }
+      return res.json({ success: true, message: 'Discord test alert sent! Check your Discord channel.' });
+    }
+
+    if (channel === 'slack') {
+      const targetUrl = overrideUrl || rel.slackWebhookUrl || '';
+      if (!isValidSlackWebhookUrl(targetUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter a valid Slack Incoming Webhook URL starting with https://hooks.slack.com/services/.',
+        });
+      }
+      const result = await sendSlackWebhookMessage(
+        targetUrl,
+        `✅ *SumioPay Slack Alerts Connected!*\nBusiness: ${merchant.websiteName || merchant.businessName}\nInstant ₹ payment credits and phone offline alerts will arrive here.`
+      );
+      if (!result.ok) {
+        return res.status(400).json({ success: false, message: result.error || 'Slack webhook test failed.' });
+      }
+      return res.json({ success: true, message: 'Slack test alert sent! Check your Slack channel.' });
+    }
+
+    return res.status(400).json({ success: false, message: 'channel must be discord or slack.' });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const setupMerchantTwoFactor = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const merchant = req.merchant!;
+    const secret = generateTotpSecret();
+    const setupToken = jwt.sign(
+      { id: merchant._id.toString(), secret, purpose: 'MERCHANT_2FA_SETUP' },
+      config.jwt.accessSecret,
+      { expiresIn: '10m', issuer: config.jwt.issuer, audience: config.jwt.audience }
+    );
+
+    return res.json({
+      success: true,
+      data: {
+        secret,
+        otpauthUri: buildOtpAuthUri({ secret, email: merchant.email, issuer: 'SumioPay Merchant' }),
+        setupToken,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const enableMerchantTwoFactor = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const merchant = req.merchant!;
+    const { setupToken, code } = req.body;
+    const decoded: any = jwt.verify(String(setupToken || ''), config.jwt.accessSecret, {
+      issuer: config.jwt.issuer,
+      audience: config.jwt.audience,
+    });
+
+    if (decoded?.purpose !== 'MERCHANT_2FA_SETUP' || decoded?.id !== merchant._id.toString()) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired 2FA setup token.' });
+    }
+
+    if (!verifyTotpToken(decoded.secret, String(code || ''))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid 6-digit authenticator code. Verify your device clock and retry.',
+      });
+    }
+
+    const { plainCodes, hashedCodes } = generateBackupCodes(8);
+    merchant.twoFactorEnabled = true;
+    merchant.twoFactorSecret = decoded.secret;
+    merchant.twoFactorBackupHashes = hashedCodes;
+    await merchant.save();
+
+    AuditLog.create({
+      actorType: 'MERCHANT',
+      actorEmail: merchant.email,
+      merchantId: merchant._id,
+      action: 'MERCHANT_2FA_ENABLED',
+      resourceType: 'AUTH',
+      resourceId: merchant._id.toString(),
+      ipAddress: getClientIp(req.headers as Record<string, any>, req.ip),
+      userAgent: req.get('user-agent'),
+    }).catch(() => {});
+
+    return res.json({
+      success: true,
+      message: 'Authenticator 2FA enabled on your merchant account!',
+      data: { backupCodes: plainCodes },
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, message: err.message || 'Failed to enable 2FA.' });
+  }
+};
+
+export const disableMerchantTwoFactor = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const merchant = req.merchant!;
+    const { password, code } = req.body;
+
+    const passOk = await bcrypt.compare(String(password || ''), merchant.passwordHash);
+    if (!passOk) {
+      return res.status(401).json({ success: false, message: 'Incorrect account password.' });
+    }
+
+    if (merchant.twoFactorEnabled && merchant.twoFactorSecret) {
+      const ok =
+        verifyTotpToken(merchant.twoFactorSecret, String(code || '')) ||
+        consumeBackupCode(merchant.twoFactorBackupHashes, String(code || '')).matched;
+      if (!ok) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter a valid 6-digit 2FA code or an unused backup code to disable 2FA.',
+        });
+      }
+    }
+
+    merchant.twoFactorEnabled = false;
+    merchant.twoFactorSecret = '';
+    merchant.twoFactorBackupHashes = [];
+    await merchant.save();
+
+    AuditLog.create({
+      actorType: 'MERCHANT',
+      actorEmail: merchant.email,
+      merchantId: merchant._id,
+      action: 'MERCHANT_2FA_DISABLED',
+      resourceType: 'AUTH',
+      resourceId: merchant._id.toString(),
+      ipAddress: getClientIp(req.headers as Record<string, any>, req.ip),
+      userAgent: req.get('user-agent'),
+    }).catch(() => {});
+
+    return res.json({
+      success: true,
+      message: 'Authenticator 2FA has been disabled.',
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getMerchantReferrals = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const merchant = req.merchant!;
+    if (!merchant.referralCode) {
+      merchant.referralCode = `SUMIO-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      await merchant.save().catch(() => {});
+    }
+
+    const referred = await Merchant.find({ referredByMerchantId: merchant._id })
+      .select('businessName planTier referralBonusCredited createdAt')
+      .sort({ createdAt: -1 });
+
+    const qualifiedReferrals = referred.filter((m) => Boolean(m.referralBonusCredited)).length;
+    const totalReferred = referred.length;
+    const pendingReferrals = totalReferred - qualifiedReferrals;
+    const totalBonusDaysEarned = qualifiedReferrals * REFERRAL_BONUS_DAYS;
+
+    return res.json({
+      success: true,
+      data: {
+        referralCode: merchant.referralCode,
+        referralPath: `/login?register=true&ref=${encodeURIComponent(merchant.referralCode)}`,
+        bonusDaysPerReferral: REFERRAL_BONUS_DAYS,
+        totalReferred,
+        qualifiedReferrals,
+        pendingReferrals,
+        totalBonusDaysEarned,
+        referrals: referred.map((m) => ({
+          id: m._id,
+          businessName: m.businessName,
+          planTier: m.planTier,
+          status: m.referralBonusCredited ? 'CREDITED' : 'TRIAL_PENDING',
+          bonusDays: m.referralBonusCredited ? REFERRAL_BONUS_DAYS : 0,
+          joinedAt: m.createdAt,
+        })),
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};

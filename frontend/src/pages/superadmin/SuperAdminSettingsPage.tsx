@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { adminApi } from '../../lib/api';
+import { TwoFactorSecurityCard } from '../../components/TwoFactorSecurityCard';
 import {
   SlidersHorizontal,
   Save,
@@ -839,6 +840,17 @@ export const SuperAdminSettingsPage: React.FC = () => {
           </button>
         </div>
       </form>
+
+      <TwoFactorSecurityCard
+        apiClient={adminApi}
+        statusEndpoint="/2fa/status"
+        setupEndpoint="/2fa/setup"
+        enableEndpoint="/2fa/enable"
+        disableEndpoint="/2fa/disable"
+        darkTheme
+        title="SuperAdmin Authenticator 2FA Security (TOTP)"
+        subtitle="Protect platform master administration with Google Authenticator / Authy TOTP codes and emergency backup recovery codes."
+      />
     </div>
   );
 };

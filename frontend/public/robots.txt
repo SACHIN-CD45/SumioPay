@@ -34,6 +34,9 @@ Disallow: /login
 Disallow: /pay/
 Disallow: /p/
 Disallow: /api/
+Disallow: /kiosk
+Disallow: /referrals
+Disallow: /receipt
 
 User-agent: Google-Extended
 Allow: /
@@ -164,6 +167,9 @@ Disallow: /login
 Disallow: /pay/
 Disallow: /p/
 Disallow: /api/
+Disallow: /kiosk
+Disallow: /referrals
+Disallow: /receipt
 Disallow: /disclaimer
 
 Sitemap: https://sumiopay.sumiotech.in/sitemap.xml

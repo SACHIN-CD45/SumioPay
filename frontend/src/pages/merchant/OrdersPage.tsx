@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../../lib/api';
 import {
   CreditCard,
@@ -12,8 +12,12 @@ import {
   AlertTriangle,
   Link2,
   Printer,
+  ShieldCheck,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { openPrintableReceipt } from '../../lib/receiptPrint';
+import { openPrintableReceipt, openDisputeEvidenceBundle } from '../../lib/receiptPrint';
+import { speakPaymentCredit, unlockSoundboxAudio } from '../../lib/soundbox';
 
 export const OrdersPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'orders' | 'unmapped'>('orders');
@@ -28,6 +32,10 @@ export const OrdersPage: React.FC = () => {
   const [reconcileOrderId, setReconcileOrderId] = useState('');
   const [reconcileNotes, setReconcileNotes] = useState('');
   const [simulatingOrderId, setSimulatingOrderId] = useState<string | null>(null);
+  const [soundboxChimeOn, setSoundboxChimeOn] = useState<boolean>(
+    () => localStorage.getItem('sumiopay_orders_soundbox') === 'true'
+  );
+  const seenPaidOrderIds = useRef<Set<string> | null>(null);
 
   const handleSimulateOrderPayment = async (orderId: string) => {
     setSimulatingOrderId(orderId);
@@ -45,9 +53,9 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
-  const fetchOrders = async () => {
+  const loadOrders = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/order/my-orders', {
         params: {
           status: statusFilter || undefined,
@@ -56,7 +64,28 @@ export const OrdersPage: React.FC = () => {
         },
       });
       if (res.data.success) {
-        setOrders(res.data.data.orders || []);
+        const fetched = res.data.data.orders || [];
+        const currentPaid = fetched.filter((o: any) => o.status === 'PAID');
+        if (seenPaidOrderIds.current === null) {
+          seenPaidOrderIds.current = new Set(currentPaid.map((o: any) => o.orderId));
+        } else {
+          for (const po of currentPaid) {
+            if (!seenPaidOrderIds.current.has(po.orderId)) {
+              seenPaidOrderIds.current.add(po.orderId);
+              if (soundboxChimeOn) {
+                const lang =
+                  localStorage.getItem('sumiopay_soundbox_lang') === 'hi-IN' ? 'hi-IN' : 'en-IN';
+                speakPaymentCredit({
+                  amountInr: po.exactAmount,
+                  senderName: po.senderName,
+                  lang,
+                  isTest: po.isTest,
+                });
+              }
+            }
+          }
+        }
+        setOrders(fetched);
         setTotal(res.data.data.pagination?.total ?? res.data.data.total ?? 0);
       }
       const unmappedRes = await api.get('/webhook/unmapped');
@@ -66,13 +95,25 @@ export const OrdersPage: React.FC = () => {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
+  }, [statusFilter, search, soundboxChimeOn]);
+
+  const fetchOrders = () => {
+    void loadOrders(false);
   };
 
   useEffect(() => {
-    fetchOrders();
-  }, [statusFilter]);
+    void loadOrders(false);
+  }, [loadOrders]);
+
+  useEffect(() => {
+    if (!soundboxChimeOn) return;
+    const interval = setInterval(() => {
+      void loadOrders(true);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [soundboxChimeOn, loadOrders]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,13 +153,39 @@ export const OrdersPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={fetchOrders}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-subtle transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const next = !soundboxChimeOn;
+              if (next) await unlockSoundboxAudio();
+              setSoundboxChimeOn(next);
+              localStorage.setItem('sumiopay_orders_soundbox', String(next));
+            }}
+            aria-pressed={soundboxChimeOn}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold shadow-subtle transition ${
+              soundboxChimeOn
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {soundboxChimeOn ? (
+              <Volume2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+            )}
+            <span>Soundbox {soundboxChimeOn ? 'ON' : 'OFF'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={fetchOrders}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-subtle transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Tab Switcher */}
@@ -533,21 +600,31 @@ export const OrdersPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               {selectedOrder.status === 'PAID' && (
-                <button
-                  type="button"
-                  onClick={() => openPrintableReceipt(selectedOrder)}
-                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print / Save Tax Receipt PDF</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openPrintableReceipt(selectedOrder)}
+                    className="flex-1 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Tax Receipt PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDisputeEvidenceBundle(selectedOrder)}
+                    className="flex-1 py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Dispute Evidence PDF</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition"
+                className="flex-1 py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition"
               >
                 Close
               </button>
