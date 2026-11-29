@@ -35,6 +35,7 @@ import {
 } from '../src/utils/totp';
 import { Merchant } from '../src/models/merchant.model';
 import { SuperAdmin } from '../src/models/superadmin.model';
+import { injectSeoIntoHtml } from '../src/utils/seoRoutes';
 import { Device } from '../src/models/device.model';
 import { PaymentLink } from '../src/models/paymentLink.model';
 import { SaasPlan } from '../src/models/saasPlan.model';
@@ -278,5 +279,22 @@ describe('Senior Differentiators: Zero-Drop Reliability, Payment Links, SaaS Eng
     assert.ok(SuperAdmin.schema.path('twoFactorEnabled'));
     assert.ok(CustomerEntitlement.schema.path('licenseKey'));
     assert.ok(SaasPlan.schema.path('maxDevices'));
+  });
+
+  test('injects commercial SumioPay SEO titles/canonicals per route and noindex on legal/admin routes', () => {
+    const sampleHtml =
+      '<!doctype html><html><head><meta name="robots" content="index, follow" /><title>Old</title><meta name="description" content="Old" /><meta name="keywords" content="Old" /><meta property="og:site_name" content="Old" /><meta property="og:title" content="Old" /><meta property="og:description" content="Old" /><meta property="og:url" content="https://sumiopay.sumiotech.in/" /><meta name="twitter:title" content="Old" /><meta name="twitter:description" content="Old" /></head><body></body></html>';
+
+    const home = injectSeoIntoHtml(sampleHtml, '/', false);
+    assert.match(home, /0% Fee UPI Payment Gateway/);
+    assert.doesNotMatch(home, /Self-Hosted/i);
+    assert.ok(home.includes('rel="canonical" href="https://sumiopay.sumiotech.in/"'));
+
+    const pricing = injectSeoIntoHtml(sampleHtml, '/pricing', false);
+    assert.match(pricing, /SumioPay Pricing/);
+    assert.ok(pricing.includes('href="https://sumiopay.sumiotech.in/pricing"'));
+
+    const termsNoIndex = injectSeoIntoHtml(sampleHtml, '/terms', true);
+    assert.match(termsNoIndex, /noindex, nofollow, noarchive, nosnippet/);
   });
 });

@@ -22,9 +22,9 @@ export const SecurityCompliancePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
       <SeoHead
-        title="Security Architecture & Non-Custodial Legal Disclaimer (₹0 Held) — SumioPay"
-        description="Verified security controls (HMAC-SHA256 webhooks, SSRF defense, dual-token JWT rotation, constant-time CSPRNG OTPs) and strict ₹0.00 non-custodial software disclosure for SumioPay by SumioTech."
-        keywords="non custodial UPI gateway security, zero escrow UPI software India, HMAC SHA256 payment webhook security, SumioPay legal disclaimer"
+        title="Security &amp; Zero-Escrow Architecture — SumioPay"
+        description="Verified security architecture for SumioPay (HMAC-SHA256 webhooks, TOTP 2FA, SSRF defense, dual-token JWT rotation, and direct bank-to-bank ₹0 escrow settlement)."
+        keywords="SumioPay security, zero escrow UPI gateway India, HMAC SHA256 payment webhook security, direct bank UPI security"
         canonicalPath="/security"
       />
       <header className="border-b border-slate-100 sticky top-0 z-40 bg-white/95 backdrop-blur-md">

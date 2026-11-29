@@ -24,6 +24,7 @@ import v1ApiKeysRoutes from './routes/v1/apiKeys.routes';
 import v1WebhooksRoutes from './routes/v1/webhooks.routes';
 import { v1EntitlementsRouter, merchantSaasPlansRouter } from './routes/v1/entitlements.routes';
 import { paymentLinksRouter } from './routes/paymentLinks.routes';
+import { injectSeoIntoHtml } from './utils/seoRoutes';
 
 export const createApp = (): express.Application => {
   const app = express();
@@ -88,6 +89,9 @@ export const createApp = (): express.Application => {
     '/simulator',
     '/docs',
     '/disclaimer',
+    '/terms',
+    '/privacy',
+    '/refund-policy',
     '/kiosk',
     '/referrals',
     '/receipt',
@@ -210,7 +214,9 @@ export const createApp = (): express.Application => {
   const distPath = possibleDistPaths.find((p) => fs.existsSync(p));
 
   if (distPath) {
-    app.use(express.static(distPath));
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    let cachedIndexHtml: string | null = null;
+    app.use(express.static(distPath, { index: false }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api') || req.path.startsWith('/health')) {
         return next();
@@ -225,7 +231,14 @@ export const createApp = (): express.Application => {
       ) {
         return res.status(404).type('text/plain').send('Not Found');
       }
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (!cachedIndexHtml && fs.existsSync(indexHtmlPath)) {
+        cachedIndexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+      }
+      if (cachedIndexHtml) {
+        const rendered = injectSeoIntoHtml(cachedIndexHtml, req.path, isNoIndexPath(req.path));
+        return res.type('html').send(rendered);
+      }
+      return res.sendFile(indexHtmlPath);
     });
   }
 

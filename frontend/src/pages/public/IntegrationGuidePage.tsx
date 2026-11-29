@@ -427,9 +427,9 @@ async def sumiopay_webhook(request: Request):
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <SeoHead
-        title="SumioPay Developer Integration Guide — Self-Hosted UPI API, Drop-In JS, React & WooCommerce"
-        description="Step-by-step developer guide to integrate SumioPay self-hosted Direct UPI gateway in Node.js, Next.js, PHP/Laravel, Python, React checkout modal, or WooCommerce with HMAC-SHA256 webhooks."
-        keywords="UPI payment gateway integration Node.js, self hosted UPI API docs, WooCommerce UPI gateway plugin, HMAC SHA256 webhook verification UPI, SumioPay developer guide"
+        title="SumioPay Developer Docs — 5-Min UPI API, MERN, PHP, Payment Links & SDK"
+        description="Step-by-step developer guide to integrate SumioPay (Sumio Pay / Sumipay) Direct UPI gateway in Node.js, MERN, Next.js, PHP/Laravel, Python, React, WooCommerce, or 1-Click Payment Links."
+        keywords="SumioPay integration guide, UPI payment gateway API Node.js MERN, WooCommerce 0 percent fee UPI plugin, SaaS subscription billing UPI API, Payment Links no code UPI"
         canonicalPath="/guide"
         ogType="article"
         structuredData={{
@@ -756,7 +756,7 @@ async def sumiopay_webhook(request: Request):
                   SuperAdmin Console Operations Manual (`/superadmin`)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  How to administer your self-hosted SumioPay SaaS on your own VPS + MongoDB server.
+                  Operations manual for SumioPay platform governance, merchant KYC, listener fleet, and billing controls.
                 </p>
               </div>
               <button

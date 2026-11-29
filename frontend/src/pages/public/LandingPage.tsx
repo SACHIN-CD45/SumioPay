@@ -174,8 +174,8 @@ export const LandingPage: React.FC = () => {
       a: 'No! SumioPay works seamlessly with any UPI VPA — whether personal (Google Pay, PhonePe, Paytm, BHIM) or official merchant accounts (PhonePe Business, Paytm Soundbox QR, HDFC SmartHub, BharatPe). Money settles directly into your bank instantly with zero settlement delays.',
     },
     {
-      q: 'How do I integrate SumioPay into my application?',
-      a: 'We provide an official @sumiopay/sdk for Node.js / TypeScript backends, a drop-in <UpiCheckoutModal /> React component that takes 3 minutes to mount, and tamper-proof HMAC-SHA256 signed webhooks for automated fulfillment.',
+      q: 'How do I integrate SumioPay into my website, MERN app, or SaaS?',
+      a: 'Use No-Code Payment Links (/p/:slug), a 1-line HTML Pay Button, WooCommerce ZIP plugin, or download your pre-filled .env + sumiopay.js / SumioPayClient.php SDK directly from the Connect page. For SaaS & Lab software subscriptions, a single call to /api/v1/entitlements/check handles 3-day trials and paid renewals automatically.',
     },
     {
       q: 'Does SumioPay hold my money, or is customer banking data stored on your cloud?',
@@ -187,13 +187,21 @@ export const LandingPage: React.FC = () => {
     '@context': 'https://schema.org',
     '@graph': [
       {
+        '@type': 'WebSite',
+        '@id': 'https://sumiopay.sumiotech.in/#website',
+        name: 'SumioPay',
+        alternateName: ['Sumio Pay', 'Sumipay', 'SumioPay UPI Gateway'],
+        url: 'https://sumiopay.sumiotech.in/',
+      },
+      {
         '@type': 'SoftwareApplication',
-        name: 'SumioPay Self-Hosted Direct UPI Payment Gateway',
+        name: 'SumioPay Direct UPI Payment Gateway',
+        alternateName: ['Sumio Pay', 'Sumipay'],
         applicationCategory: 'BusinessApplication',
-        operatingSystem: 'Web, Linux VPS, Android, Node.js, React, WordPress WooCommerce',
+        operatingSystem: 'Web, Android, Node.js, React, PHP, WordPress WooCommerce',
         url: 'https://sumiopay.sumiotech.in/',
         description:
-          'Non-custodial, self-hosted and cloud Direct UPI payment orchestration platform in India with 0% transaction fees, unique paise differential matching, Android notification listener verification, and HMAC-SHA256 webhooks.',
+          'Zero-commission Direct UPI payment gateway & SaaS billing platform in India featuring instant bank-to-bank settlement, automatic UTR verification, Payment Links, Digital Counter Soundbox, and HMAC-SHA256 webhooks.',
         offers: {
           '@type': 'AggregateOffer',
           priceCurrency: 'INR',
@@ -203,7 +211,8 @@ export const LandingPage: React.FC = () => {
         },
         publisher: {
           '@type': 'Organization',
-          name: 'SumioTech',
+          name: 'SumioPay',
+          legalName: 'SumioTech',
           email: 'contact@sumiotech.in',
           url: 'https://sumiopay.sumiotech.in/',
         },
@@ -227,16 +236,16 @@ export const LandingPage: React.FC = () => {
       <SeoHead
         title={
           isLoginRoute
-            ? 'Merchant Sign In & Onboarding — SumioPay Self-Hosted UPI Gateway'
-            : 'SumioPay — Self-Hosted 0% Fee Direct UPI Payment Gateway SaaS India'
+            ? 'Merchant Sign In & Free Trial Onboarding — SumioPay'
+            : 'SumioPay — 0% Fee UPI Payment Gateway & Direct Bank Settlement India'
         }
-        description="Accept direct bank-to-bank UPI QR and intent payments straight to your account with 0% commission, automated UTR verification, WooCommerce & SaaS REST APIs, and flat ₹399/mo plans."
-        keywords="self hosted UPI payment gateway India, 0 percent fee UPI gateway, SumioPay, direct UPI QR verification API, SaaS UPI payment automation, WooCommerce UPI gateway zero fee, non custodial UPI software"
+        description="Accept instant GPay, PhonePe, Paytm & UPI QR payments straight into your bank with 0% commission, automatic UTR verification, Digital Soundbox & Payment Links. Start free trial — ₹399/mo."
+        keywords="SumioPay, Sumio Pay, Sumipay, 0% fee UPI payment gateway India, direct UPI payment gateway, UPI auto verification API, dynamic UPI QR checkout, SaaS billing UPI India, payment links zero commission, digital UPI soundbox, Razorpay 0 percent alternative"
         canonicalPath={isLoginRoute ? undefined : '/'}
         noIndex={isLoginRoute}
         structuredData={isLoginRoute ? undefined : homeStructuredData}
       />
-      {/* Maintenance Notice Banner (Controlled by SuperAdmin) */}
+      {/* Maintenance Notice Banner */}
       {platformConfig.maintenanceMode && (
         <div className="bg-amber-500 text-slate-950 text-xs py-2 px-4 text-center font-bold flex items-center justify-center gap-2">
           <AlertTriangle className="w-4 h-4 text-slate-950" />
@@ -244,11 +253,11 @@ export const LandingPage: React.FC = () => {
         </div>
       )}
 
-      {/* Top Announcement Bar (Controlled by SuperAdmin) */}
+      {/* Top Announcement Bar */}
       {platformConfig.isAnnouncementActive && !platformConfig.maintenanceMode && (
         <div className="bg-slate-950 text-white text-xs py-2 px-4 text-center font-medium flex items-center justify-center gap-2 border-b border-slate-800">
           <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-bold text-[10px] uppercase tracking-wider">
-            SuperAdmin Active
+            v2.6 Live
           </span>
           <span className="text-slate-200">{platformConfig.announcementText}</span>
           <button
@@ -269,13 +278,12 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
-              <a href="#features" className="hover:text-blue-600 transition">5 Core Modules</a>
-              <a href="#enterprise" className="hover:text-blue-600 transition">Enterprise Scale</a>
-              <a href="#simulator" className="hover:text-blue-600 transition">Live Simulator</a>
+              <a href="#features" className="hover:text-blue-600 transition">Features</a>
+              <button type="button" onClick={() => navigate('/pricing')} className="hover:text-blue-600 transition">Pricing</button>
+              <button type="button" onClick={() => navigate('/guide')} className="hover:text-blue-600 transition">Developers</button>
+              <button type="button" onClick={() => navigate('/enterprise')} className="hover:text-blue-600 transition">Enterprise</button>
+              <button type="button" onClick={() => navigate('/security')} className="hover:text-blue-600 transition">Security</button>
               <a href="#calculator" className="hover:text-blue-600 transition">Fee Calculator</a>
-              <a href="#pricing" className="hover:text-blue-600 transition">Pricing Plans</a>
-              <button type="button" onClick={() => navigate('/guide')} className="hover:text-blue-600 transition">Integration Guide</button>
-              <button type="button" onClick={() => navigate('/security')} className="hover:text-blue-600 transition">Security &amp; Legal</button>
               <a href="#faq" className="hover:text-blue-600 transition">FAQ</a>
             </nav>
           </div>
@@ -349,11 +357,20 @@ export const LandingPage: React.FC = () => {
               <button
                 onClick={() => {
                   setMobileNavOpen(false);
+                  navigate('/pricing');
+                }}
+                className="py-1 text-left hover:text-blue-600 transition"
+              >
+                Pricing Plans (0% Fee)
+              </button>
+              <button
+                onClick={() => {
+                  setMobileNavOpen(false);
                   navigate('/enterprise');
                 }}
                 className="py-1 text-left hover:text-blue-600 transition"
               >
-                Enterprise Custom SLA
+                Enterprise Solutions
               </button>
               <button
                 onClick={() => {
@@ -362,7 +379,7 @@ export const LandingPage: React.FC = () => {
                 }}
                 className="py-1 text-left hover:text-blue-600 transition"
               >
-                Developer &amp; Platform Guide
+                Developer &amp; API Docs
               </button>
               <button
                 onClick={() => {
@@ -371,7 +388,7 @@ export const LandingPage: React.FC = () => {
                 }}
                 className="py-1 text-left hover:text-blue-600 transition"
               >
-                Security &amp; Legal Disclaimer
+                Security &amp; Zero-Escrow
               </button>
               <a
                 href="#faq"
@@ -727,7 +744,7 @@ curl -X POST https://apipay.sumiotech.in/api/v1/payments/orders \\
             <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center font-bold">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-bold text-slate-900">SuperAdmin SaaS Governance</h3>
+            <h3 className="text-base font-bold text-slate-900">Multi-Tenant Billing &amp; Control</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
               Manage merchants, audit KYC submissions, control global subscription plans, create manual/UPI bills, and monitor live gateway risk alerts.
             </p>
@@ -1434,7 +1451,7 @@ curl -X POST https://apipay.sumiotech.in/api/v1/payments/orders \\
               <ul className="space-y-2 text-slate-400">
                 <li>
                   <button onClick={() => navigate('/security')} className="hover:text-emerald-400 text-slate-200 font-semibold transition text-left">
-                    Security &amp; Non-Custodial Disclaimer
+                    Security &amp; Zero-Escrow
                   </button>
                 </li>
                 <li>

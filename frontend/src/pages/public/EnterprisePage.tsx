@@ -23,21 +23,21 @@ export const EnterprisePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
       <SeoHead
-        title="SumioPay Enterprise — High-Volume Self-Hosted Multi-UPI Infrastructure India"
-        description="Self-hosted and cloud Direct UPI payment orchestration for high-volume Indian businesses, ERPs, fintech apps, and multi-branch stores. Multi-UPI failover, unlimited orders, 0% commission."
-        keywords="enterprise UPI gateway India, self hosted multi UPI failover, high volume UPI API, 0% MDR enterprise payment gateway"
+        title="SumioPay Enterprise — High-Volume Multi-UPI Gateway & Bank Failover"
+        description="High-volume Direct UPI payment orchestration for Indian diagnostic labs, ERPs, SaaS platforms & multi-branch businesses. Multi-UPI failover, unlimited orders, Digital Soundbox & 0% commission."
+        keywords="SumioPay Enterprise, enterprise UPI gateway India, multi UPI failover, high volume UPI API, 0% MDR enterprise payment gateway, Sumio Pay Enterprise"
         canonicalPath="/enterprise"
         structuredData={{
           '@context': 'https://schema.org',
           '@type': 'Service',
-          name: 'SumioPay Enterprise Direct UPI Automation',
+          name: 'SumioPay Enterprise Direct UPI Payment Gateway',
           provider: {
             '@type': 'Organization',
-            name: 'SumioTech',
+            name: 'SumioPay',
             url: 'https://sumiopay.sumiotech.in/',
           },
           areaServed: 'IN',
-          serviceType: 'Non-Custodial Direct UPI Payment Orchestration Software',
+          serviceType: 'High-Volume Direct UPI Payment Orchestration & SaaS Billing Platform',
         }}
       />
       <header className="border-b border-slate-100 sticky top-0 z-40 bg-white/90 backdrop-blur-md">

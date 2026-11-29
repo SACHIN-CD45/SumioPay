@@ -96,14 +96,15 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
     }
     canonicalEl.setAttribute('href', canonicalUrl);
 
+    upsertMetaTag('name', 'application-name', 'SumioPay');
     upsertMetaTag('property', 'og:type', ogType);
-    upsertMetaTag('property', 'og:site_name', 'SumioPay by SumioTech');
+    upsertMetaTag('property', 'og:site_name', 'SumioPay');
     upsertMetaTag('property', 'og:locale', 'en_IN');
     upsertMetaTag('property', 'og:title', title);
     upsertMetaTag('property', 'og:description', description);
     upsertMetaTag('property', 'og:url', canonicalUrl);
     upsertMetaTag('property', 'og:image', DEFAULT_OG_IMAGE);
-    upsertMetaTag('property', 'og:image:alt', 'SumioPay — Self-Hosted 0% Fee UPI Payment Gateway SaaS');
+    upsertMetaTag('property', 'og:image:alt', 'SumioPay — 0% Fee Direct UPI Payment Gateway India');
 
     upsertMetaTag('name', 'twitter:card', 'summary_large_image');
     upsertMetaTag('name', 'twitter:title', title);

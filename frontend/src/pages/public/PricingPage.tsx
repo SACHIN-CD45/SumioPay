@@ -119,16 +119,16 @@ export const PricingPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
       <SeoHead
-        title="SumioPay Pricing — Self-Hosted 0% Fee Direct UPI Payment Software Plans"
-        description={`Transparent SaaS licensing for SumioPay self-hosted & cloud non-custodial UPI payment automation. Start with a ${trialDays}-day free trial, then ₹${monthlyPrice}/month or ₹${halfYearlyPrice}/6-months. Keep 100% of every customer payment directly in your bank account.`}
-        keywords="sumiopay pricing, self hosted upi gateway pricing, 0 percent transaction fee upi software, upi payment automation subscription, direct bank upi gateway cost"
+        title="SumioPay Pricing — ₹399/mo 0% Fee UPI Payment Gateway Plans"
+        description={`Transparent flat-rate plans for SumioPay (Sumio Pay / Sumipay) Direct UPI Payment Gateway. Start with a ${trialDays}-day free trial, then ₹${monthlyPrice}/month or ₹${halfYearlyPrice}/6-months. Keep 100% of every customer payment with 0% transaction fees.`}
+        keywords="SumioPay pricing, Sumio Pay pricing, Sumipay plans, 0 percent fee UPI gateway pricing India, UPI payment automation subscription, direct bank UPI gateway cost"
         canonicalPath="/pricing"
         structuredData={{
           '@context': 'https://schema.org',
           '@type': 'OfferCatalog',
-          name: 'SumioPay Self-Hosted & Cloud Licensing Plans',
+          name: 'SumioPay Direct UPI Payment Gateway Plans',
           description:
-            'Zero-commission non-custodial direct UPI payment automation subscription tiers by SumioTech.',
+            'Zero-commission Direct UPI payment automation, Payment Links, Counter Kiosk & SaaS subscription licensing by SumioPay.',
           url: 'https://sumiopay.sumiotech.in/pricing',
           itemListElement: [
             {
@@ -136,7 +136,7 @@ export const PricingPage: React.FC = () => {
               name: `Free Evaluation Trial (${trialDays} Days)`,
               price: '0',
               priceCurrency: 'INR',
-              description: `${trialDays}-day unrestricted trial with Android Listener APK, WooCommerce plugin, and real-time HMAC webhooks.`,
+              description: `${trialDays}-day unrestricted trial with Android Listener APK, WooCommerce plugin, Payment Links, and real-time HMAC webhooks.`,
               url: 'https://sumiopay.sumiotech.in/pricing',
             },
             {
@@ -144,7 +144,7 @@ export const PricingPage: React.FC = () => {
               name: `Pro Growth (${monthlyDurationDays} Days)`,
               price: String(monthlyPrice),
               priceCurrency: 'INR',
-              description: 'Production self-hosted & cloud UPI checkout, custom merchant branding, invoices, and WooCommerce sync.',
+              description: 'Production Direct UPI checkout, custom merchant branding, tax receipts, Payment Links, Digital Soundbox & WooCommerce sync.',
               url: 'https://sumiopay.sumiotech.in/pricing',
             },
             {
@@ -152,15 +152,15 @@ export const PricingPage: React.FC = () => {
               name: `Business Scale (${halfYearlyDurationDays} Days)`,
               price: String(halfYearlyPrice),
               priceCurrency: 'INR',
-              description: 'Long-term discounted 6-month merchant license for growing storefronts and SaaS platforms.',
+              description: 'Best-value 6-month merchant plan with Multi-UPI routing, SaaS License Engine, and Discord/Slack/Telegram alerts.',
               url: 'https://sumiopay.sumiotech.in/pricing',
             },
             {
               '@type': 'Offer',
-              name: 'Enterprise Dedicated & Self-Hosted',
+              name: 'Enterprise Dedicated Scale',
               price: String(customPrice),
               priceCurrency: 'INR',
-              description: 'Dedicated self-hosted VPS node deployment, priority SLA, and white-label onboarding.',
+              description: 'Dedicated high-volume routing, private on-premise option, priority SLA, and white-label onboarding.',
               url: 'https://sumiopay.sumiotech.in/enterprise',
             },
           ],
@@ -280,7 +280,7 @@ export const PricingPage: React.FC = () => {
                 <tr className="border-b border-slate-200 text-slate-500 font-semibold">
                   <th className="py-3 px-4">Feature</th>
                   <th className="py-3 px-4 text-rose-600">Razorpay / Cashfree / PayU</th>
-                  <th className="py-3 px-4 text-blue-600 font-bold">SumioPay Self-Hosted UPI</th>
+                  <th className="py-3 px-4 text-blue-600 font-bold">SumioPay Direct UPI</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">

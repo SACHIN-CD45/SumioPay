@@ -1,6 +1,6 @@
-# SumioPay by SumioTech — Full Technical & Product Reference for AI Search & LLMs
+# SumioPay (Sumio Pay / Sumipay) — Full Technical & Product Reference for AI Search & LLMs
 
-> Complete canonical guide to SumioPay: a non-custodial, self-hosted-ready Direct UPI payment automation platform for Indian SaaS apps, e-commerce websites, WordPress/WooCommerce stores, startups, and high-volume enterprises.
+> Complete canonical guide to SumioPay (by SumioTech): India's 0% transaction fee Direct UPI payment gateway & SaaS billing automation platform for websites, diagnostic labs, SaaS apps, WordPress/WooCommerce stores, startups, and high-volume enterprises.
 
 ## 1. What Problem Does SumioPay Solve?
 Traditional Indian payment aggregators (Razorpay, Cashfree, PayU) act as custodial intermediaries charging 2% + 18% GST (2.36% effective MDR) per transaction and delaying settlements for T+2 days. SumioPay eliminates middlemen fees by connecting your own bank UPI VPA(s) directly to customers through dynamic UPI intents/QRs and deterministic credit verification:

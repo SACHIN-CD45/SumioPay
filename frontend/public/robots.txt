@@ -1,5 +1,5 @@
 # SumioPay Robots & AI Crawler Policy (https://sumiopay.sumiotech.in)
-# Public SEO, AEO & Generative AI Discovery Allowed; Admin, Merchant Console & Payment Sessions Strictly Blocked.
+# Public Commercial, Pricing, Docs & Security Pages Allowed; Legal Boilerplate, Admin, Merchant Console & Payment Sessions Excluded.
 
 User-agent: Googlebot
 Allow: /
@@ -7,15 +7,15 @@ Allow: /pricing
 Allow: /enterprise
 Allow: /guide
 Allow: /security
-Allow: /privacy
-Allow: /terms
-Allow: /refund-policy
 Allow: /llms.txt
 Allow: /llms-full.txt
 Disallow: /superadmin
 Disallow: /superadmin/
 Disallow: /dashboard
 Disallow: /links
+Disallow: /kiosk
+Disallow: /referrals
+Disallow: /receipt
 Disallow: /saas-plans
 Disallow: /connect
 Disallow: /devices
@@ -34,9 +34,10 @@ Disallow: /login
 Disallow: /pay/
 Disallow: /p/
 Disallow: /api/
-Disallow: /kiosk
-Disallow: /referrals
-Disallow: /receipt
+Disallow: /terms
+Disallow: /privacy
+Disallow: /refund-policy
+Disallow: /disclaimer
 
 User-agent: Google-Extended
 Allow: /
@@ -149,6 +150,9 @@ Disallow: /superadmin
 Disallow: /superadmin/
 Disallow: /dashboard
 Disallow: /links
+Disallow: /kiosk
+Disallow: /referrals
+Disallow: /receipt
 Disallow: /saas-plans
 Disallow: /connect
 Disallow: /devices
@@ -167,9 +171,9 @@ Disallow: /login
 Disallow: /pay/
 Disallow: /p/
 Disallow: /api/
-Disallow: /kiosk
-Disallow: /referrals
-Disallow: /receipt
+Disallow: /terms
+Disallow: /privacy
+Disallow: /refund-policy
 Disallow: /disclaimer
 
 Sitemap: https://sumiopay.sumiotech.in/sitemap.xml

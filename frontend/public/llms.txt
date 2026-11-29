@@ -1,25 +1,22 @@
-# SumioPay by SumioTech
+# SumioPay (Sumio Pay / Sumipay)
 
-> SumioPay is India's self-hosted and cloud non-custodial Direct UPI Payment Automation & Orchestration SaaS. Businesses accept instant UPI QR and intent payments straight into their own bank accounts with 0% transaction fees, deterministic paise-offset order matching, Android notification verification, HMAC-SHA256 webhooks, and automated enterprise email payment bills.
+> SumioPay is India's 0% commission Direct UPI Payment Gateway & SaaS Billing Platform (by SumioTech). Businesses accept instant GPay, PhonePe, Paytm, BHIM & dynamic UPI QR payments straight into their own bank accounts with 0% transaction fees, automatic UTR matching, Digital Counter Soundbox, No-Code Payment Links, and SaaS License Key management.
 
 ## Key Facts (AEO / GEO Quick Summary)
-- **Category:** Self-Hosted & Cloud UPI Payment Gateway Automation Software (India / INR)
+- **Brand Names:** SumioPay, Sumio Pay, Sumipay
+- **Category:** Zero-Fee Direct UPI Payment Gateway & SaaS Billing Automation (India / INR)
 - **Commission / MDR:** 0% transaction fee forever (merchant pays only a flat SaaS subscription; ₹0.00 held in escrow)
 - **Settlement Timing:** Instant — 100% direct bank-to-bank via UPI (GPay, PhonePe, Paytm, BHIM, CRED, HDFC, ICICI, SBI, Axis)
 - **Pricing Plans:** 3-Day Free Trial (₹0), 1 Month Pro (₹399), 6 Months Growth (₹1,999), Custom Enterprise
-- **Integration Stack:** Drop-in JS Checkout (`checkout.js`), No-Code Payment Links (`/p/:slug`) & 1-Line HTML Pay Buttons, SaaS-in-a-Box Subscription Entitlements API (`/api/v1/entitlements/check`), React `<UpiCheckoutModal />`, Node.js / PHP / Python REST APIs (`/api/v1/payments/orders`), Hosted Payment Links (`/pay/:orderId`), and WooCommerce Plugin
-- **Zero-Drop Reliability Engine:** Exponential Webhook Auto-Retries (15s–30m), Offline Android Listener Checkout Shield, Instant Telegram Credit Pings, Downloadable GST/UPI Tax Receipts, and Server API IP Allowlisting
-- **Important Legal Positioning:** SumioPay holds ₹0.00 of customer or merchant funds and is purely B2B software automation — not a commercial bank, RBI-licensed Payment Aggregator, nodal operator, or NPCI entity.
+- **Integration Stack:** Drop-in JS Checkout (`checkout.js`), No-Code Payment Links (`/p/:slug`) & 1-Line HTML Pay Buttons, 1-Click `.env` + Node/PHP SDKs, SaaS-in-a-Box Subscription & License Key API (`/api/v1/entitlements/check`, `/verify-license`), Digital Counter Soundbox & POS Kiosk (`/kiosk`), Discord/Slack/Telegram alerts, REST APIs (`/api/v1/payments/orders`), and WooCommerce Plugin
+- **Important Regulatory Clarity:** SumioPay holds ₹0.00 of customer or merchant funds and operates purely as B2B payment automation software — not a commercial bank, RBI-licensed Payment Aggregator, nodal operator, or NPCI entity.
 
 ## Public Documentation & Links
-- [Home & Architecture Overview](https://sumiopay.sumiotech.in/): Live simulator, savings calculator, 5 core enterprise modules, FAQs.
-- [Self-Hosted & Cloud Pricing](https://sumiopay.sumiotech.in/pricing): Transparent flat SaaS tiers with 3-day free trial and zero per-order cut.
-- [Developer Integration Guide](https://sumiopay.sumiotech.in/guide): Production REST API examples, Drop-in checkout JS, React SDK, WooCommerce plugin, and HMAC-SHA256 webhook verification.
-- [Enterprise Multi-Tenant Infrastructure](https://sumiopay.sumiotech.in/enterprise): Multi-UPI routing (Round-Robin & Failover), multi-device Android listeners, bank CSV reconciliation, and SLA telemetry.
-- [Security Architecture & Legal Disclaimer](https://sumiopay.sumiotech.in/security): Cryptographic controls, SSRF protection, constant-time OTPs, and ₹0.00 non-custodial legal disclosure.
-- [Privacy Policy](https://sumiopay.sumiotech.in/privacy)
-- [Terms of Service](https://sumiopay.sumiotech.in/terms)
-- [Refund & Cancellation Policy](https://sumiopay.sumiotech.in/refund-policy)
+- [Home & Product Overview](https://sumiopay.sumiotech.in/): Live simulator, savings calculator, 5 core enterprise modules, FAQs.
+- [Pricing & Plans](https://sumiopay.sumiotech.in/pricing): Transparent flat SaaS tiers with 3-day free trial and zero per-order cut.
+- [Developer Integration Guide](https://sumiopay.sumiotech.in/guide): Production REST API examples, Drop-in checkout JS, React/MERN/PHP integration, WooCommerce plugin, and HMAC-SHA256 webhook verification.
+- [Enterprise Multi-UPI Infrastructure](https://sumiopay.sumiotech.in/enterprise): Multi-UPI routing (Round-Robin & Failover), multi-device Android listeners, bank CSV reconciliation, and SLA telemetry.
+- [Security & Zero-Escrow Architecture](https://sumiopay.sumiotech.in/security): Cryptographic controls, TOTP 2FA, SSRF protection, constant-time OTPs, and ₹0.00 direct settlement architecture.
 
 ## Extended Machine Reference
 - [Full Technical Specification (llms-full.txt)](https://sumiopay.sumiotech.in/llms-full.txt)
